@@ -1,0 +1,92 @@
+export type HabitKind = 'standard' | 'sc' | 'yt' | 'measurable';
+export type GoalDirection = 'min' | 'max';
+
+export interface Habit {
+  id: string;
+  name: string;
+  emoji: string;
+  goal: number;
+  color: string;
+  kind: HabitKind;
+  unit?: string;
+  direction?: GoalDirection;
+  question?: string;
+  reminderTime?: string;
+  reminderDays?: string;
+  notes?: string;
+}
+
+export const MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+] as const;
+
+export const MONTH_WEEK_COUNTS = [5, 4, 4, 5, 4, 4, 5, 4, 5, 4, 4, 5] as const;
+
+export const TOTAL_WEEKS = 53;
+
+/** Maps each week index (0..52) to its month index (0..11). */
+export const WEEK_TO_MONTH: number[] = (() => {
+  const mof: number[] = [];
+  MONTH_WEEK_COUNTS.forEach((count, monthIdx) => {
+    for (let i = 0; i < count; i++) {
+      mof.push(monthIdx);
+    }
+  });
+  return mof;
+})();
+
+export const DEFAULT_HABITS: Habit[] = [
+  { id: 'away', name: 'Away 10:40', emoji: '📲', goal: 7, color: '#b45309', kind: 'standard' },
+  { id: 'pm11', name: '11:00 PM', emoji: '😴', goal: 7, color: '#c2410c', kind: 'standard' },
+  { id: 'sc', name: 'Self Control', emoji: '🧠', goal: 7, color: '#a16207', kind: 'sc' },
+  { id: 'am6', name: '6:00 AM', emoji: '⏰', goal: 7, color: '#047857', kind: 'standard' },
+  { id: 'med', name: 'Meditation', emoji: '🧘', goal: 7, color: '#047857', kind: 'standard' },
+  { id: 'wo', name: 'Workout', emoji: '🏋', goal: 7, color: '#047857', kind: 'standard' },
+  { id: 'prog', name: 'Programming', emoji: '🧑‍💻', goal: 6, color: '#4d7c0f', kind: 'standard' },
+  { id: 'ep1', name: 'EP 1', emoji: '💬', goal: 6, color: '#a16207', kind: 'standard' },
+  { id: 'ep2', name: 'EP 2', emoji: '🗣', goal: 6, color: '#a16207', kind: 'standard' },
+  { id: 'mis', name: 'Next Mission', emoji: '🎯', goal: 6, color: '#7c3aed', kind: 'standard' },
+  { id: 'book', name: 'Read Book', emoji: '📚', goal: 6, color: '#4d7c0f', kind: 'standard' },
+  { id: 'yt', name: 'YouTube 45m', emoji: '📵', goal: 5.25, color: '#dc2626', kind: 'yt', unit: 'hrs', direction: 'max' },
+  { id: 'jour', name: 'Journal', emoji: '📜', goal: 7, color: '#1d4ed8', kind: 'standard' },
+];
+
+export type StatusTier = 'ok' | 'mid' | 'bad' | '';
+
+export function formatNumber(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export function isMaxHabit(habit: Habit): boolean {
+  return habit.kind === 'yt' || habit.direction === 'max';
+}
+
+export function isNumericHabit(habit: Habit): boolean {
+  return habit.kind === 'yt' || habit.kind === 'measurable';
+}
+
+export function getWeeklyStatus(habit: Habit, value: number | undefined): StatusTier {
+  if (value === undefined) return '';
+  if (habit.kind === 'yt') {
+    return value <= habit.goal ? 'ok' : value <= 7 ? 'mid' : 'bad';
+  }
+  if (habit.kind === 'measurable') {
+    if (habit.direction === 'max') {
+      return value <= habit.goal ? 'ok' : value <= habit.goal * 1.25 ? 'mid' : 'bad';
+    }
+    return value >= habit.goal ? 'ok' : value >= habit.goal * 0.7 ? 'mid' : 'bad';
+  }
+  return value >= habit.goal ? 'ok' : value >= habit.goal - 2 ? 'mid' : 'bad';
+}
+
+export function getMonthlyStatus(habit: Habit, sum: number, weekCount: number): StatusTier {
+  const goal = habit.goal * weekCount;
+  if (habit.kind === 'yt') {
+    return sum <= goal ? 'ok' : sum <= 7 * weekCount ? 'mid' : 'bad';
+  }
+  if (habit.kind === 'measurable' && habit.direction === 'max') {
+    return sum <= goal ? 'ok' : sum <= goal * 1.25 ? 'mid' : 'bad';
+  }
+  return sum >= goal ? 'ok' : sum >= 0.7 * goal ? 'mid' : 'bad';
+}

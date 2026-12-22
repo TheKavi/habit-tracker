@@ -14,6 +14,8 @@ export interface Habit {
   reminderTime?: string;
   reminderDays?: string;
   notes?: string;
+  okThreshold?: number;
+  midThreshold?: number;
 }
 
 export const MONTHS = [
@@ -66,18 +68,25 @@ export function isNumericHabit(habit: Habit): boolean {
   return habit.kind === 'yt' || habit.kind === 'measurable';
 }
 
+export function getDefaultMidThreshold(habit: Habit): number {
+  if (habit.kind === 'yt') return 7;
+  if (habit.kind === 'measurable') {
+    return habit.direction === 'max'
+      ? formatNumber(habit.goal * 1.25)
+      : formatNumber(habit.goal * 0.7);
+  }
+  return Math.max(0, habit.goal - 2);
+}
+
 export function getWeeklyStatus(habit: Habit, value: number | undefined): StatusTier {
   if (value === undefined) return '';
-  if (habit.kind === 'yt') {
-    return value <= habit.goal ? 'ok' : value <= 7 ? 'mid' : 'bad';
+  const okT = habit.okThreshold ?? habit.goal;
+  const midT = habit.midThreshold ?? getDefaultMidThreshold(habit);
+
+  if (isMaxHabit(habit)) {
+    return value <= okT ? 'ok' : value <= midT ? 'mid' : 'bad';
   }
-  if (habit.kind === 'measurable') {
-    if (habit.direction === 'max') {
-      return value <= habit.goal ? 'ok' : value <= habit.goal * 1.25 ? 'mid' : 'bad';
-    }
-    return value >= habit.goal ? 'ok' : value >= habit.goal * 0.7 ? 'mid' : 'bad';
-  }
-  return value >= habit.goal ? 'ok' : value >= habit.goal - 2 ? 'mid' : 'bad';
+  return value >= okT ? 'ok' : value >= midT ? 'mid' : 'bad';
 }
 
 export function getMonthlyStatus(habit: Habit, sum: number, weekCount: number): StatusTier {

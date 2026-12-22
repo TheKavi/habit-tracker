@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { GoalDirection, Habit, isNumericHabit } from '../data/habits';
+import { GoalDirection, Habit, getDefaultMidThreshold, isMaxHabit, isNumericHabit } from '../data/habits';
 
 interface EditHabitModalProps {
   habit: Habit | null;
@@ -31,6 +31,8 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
   const [reminderTime, setReminderTime] = useState('');
   const [reminderDays, setReminderDays] = useState('Any day of the week');
   const [notes, setNotes] = useState('');
+  const [okThreshold, setOkThreshold] = useState('');
+  const [midThreshold, setMidThreshold] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -45,6 +47,8 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
     setReminderTime(habit.reminderTime || '');
     setReminderDays(habit.reminderDays || 'Any day of the week');
     setNotes(habit.notes || '');
+    setOkThreshold(String(habit.okThreshold ?? habit.goal));
+    setMidThreshold(String(habit.midThreshold ?? getDefaultMidThreshold(habit)));
     setError('');
   }, [habit]);
 
@@ -74,6 +78,9 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
       return;
     }
 
+    const parsedOk = parseFloat(okThreshold);
+    const parsedMid = parseFloat(midThreshold);
+
     onSave({
       ...habit,
       name: trimmed,
@@ -86,6 +93,8 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
       reminderTime: reminderTime.trim() || undefined,
       reminderDays: reminderTime.trim() ? reminderDays : undefined,
       notes: notes.trim() || undefined,
+      okThreshold: Number.isNaN(parsedOk) ? undefined : parsedOk,
+      midThreshold: Number.isNaN(parsedMid) ? undefined : parsedMid,
     });
     onClose();
   };
@@ -250,6 +259,35 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
                 <option value="Weekends (Sat–Sun)">Weekends (Sat–Sun)</option>
               </select>
             </label>
+          </div>
+
+          <div className="field">
+            <span>Weekly Colors ({isMaxHabit(habit) ? '≤ max' : '≥ min'})</span>
+            <div className="measurable-row">
+              <label className="field">
+                <span style={{ color: 'var(--ok-ink)' }}>Green (Goal Met)</span>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={okThreshold}
+                  onChange={(e) => setOkThreshold(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span style={{ color: 'var(--mid-ink)' }}>Blue (Close)</span>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={midThreshold}
+                  onChange={(e) => setMidThreshold(e.target.value)}
+                />
+              </label>
+            </div>
+            <span style={{ fontSize: 11, color: 'var(--dim)', textTransform: 'none', fontWeight: 500 }}>
+              Values beyond Blue are shown in Red in the Weeks table.
+            </span>
           </div>
 
           <label className="field">

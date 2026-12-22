@@ -122,23 +122,7 @@ export function WeeksGrid({
         <button className="btn" onClick={onToggleShowAll}>
           {showAllWeeks ? 'Show recent 8 weeks' : `Show all ${curWeek + 1} weeks`}
         </button>
-
-        <div className="legend">
-          <span className="legend-item">
-            <span className="legend-dot ok" /> Goal met
-          </span>
-          <span className="legend-item">
-            <span className="legend-dot mid" /> 1–2 short
-          </span>
-          <span className="legend-item">
-            <span className="legend-dot bad" /> 3+ short
-          </span>
-        </div>
       </div>
-
-      <p className="note">
-        Newest week is on the left. Weekly totals are calculated automatically from your <strong>Day</strong> entries. Tap any box to open the Day tab.
-      </p>
     </section>
   );
 }

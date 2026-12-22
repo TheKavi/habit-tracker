@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Minus, X } from 'lucide-react';
 import { Habit, MONTHS, formatNumber, isMaxHabit, isNumericHabit } from '../data/habits';
-import { DAY_NAMES, getCurrentWeekIndex, getTodayDate, getWeekStart } from '../utils/dates';
+import { DAY_NAMES, getCurrentWeekIndex, getTodayDate } from '../utils/dates';
 import { DAY_SKIP, DayNotesStore, DayStore, fromDateKey, toDateKey } from '../utils/dayStorage';
 import { HabitStore } from '../utils/storage';
 
@@ -54,7 +54,7 @@ export function DayView({
   onSetDayNote,
   onSelectHabit,
 }: DayViewProps) {
-  const [showMoreDays, setShowMoreDays] = useState(false);
+  const [dayCount, setDayCount] = useState(60);
   const [popup, setPopup] = useState<{ habitId: string; dateKey: string } | null>(null);
 
   useEffect(() => {
@@ -68,12 +68,13 @@ export function DayView({
 
   const today = getTodayDate();
   const todayKey = toDateKey(today);
-  const startOfYear = getWeekStart(0);
-  const totalDaysSinceStart = Math.max(
-    1,
-    Math.floor((today.getTime() - startOfYear.getTime()) / 86400000) + 1
-  );
-  const dayCount = showMoreDays ? totalDaysSinceStart : Math.min(totalDaysSinceStart, 14);
+
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 250) {
+      setDayCount((c) => c + 60);
+    }
+  };
 
   const days = Array.from({ length: dayCount }, (_, i) => {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
@@ -136,7 +137,7 @@ export function DayView({
 
   return (
     <section aria-label="Loop-style Daily Grid">
-      <div className="table-scroll loop-grid">
+      <div className="table-scroll loop-grid" onScroll={handleScroll}>
         <table>
           <thead>
             <tr>
@@ -209,28 +210,6 @@ export function DayView({
           </tbody>
         </table>
       </div>
-
-      <div className="controls-row">
-        <button type="button" className="btn" onClick={() => setShowMoreDays((v) => !v)}>
-          {showMoreDays ? 'Show recent 14 days' : `Show all ${totalDaysSinceStart} days`}
-        </button>
-
-        <div className="legend">
-          <span className="legend-item">
-            <Check size={14} strokeWidth={3} style={{ color: 'var(--acc)' }} /> Done
-          </span>
-          <span className="legend-item">
-            <X size={14} strokeWidth={2.5} className="loop-cross" /> Not done (default)
-          </span>
-          <span className="legend-item">
-            <span className="loop-skip">–</span> Skipped
-          </span>
-        </div>
-      </div>
-
-      <p className="note">
-        Newest day is on the left, just like Loop Habit Tracker. Tap any box to mark Tick (✓), Cross (✕), or Skip (–). Daily marks automatically fill your Weeks &amp; Months totals.
-      </p>
 
       {popup && popupHabit && popupDate && (
         <div

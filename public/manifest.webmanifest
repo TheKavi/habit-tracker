@@ -4,7 +4,7 @@
   "description": "Daily, weekly, and monthly habit tracker with Loop Habit Tracker import and offline support.",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#0f1414",
+  "background_color": "#000000",
   "theme_color": "#0f766e",
   "orientation": "portrait-primary",
   "icons": [

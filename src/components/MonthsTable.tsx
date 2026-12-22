@@ -99,10 +99,6 @@ export function MonthsTable({ habits, store, onSelectHabit }: MonthsTableProps) 
           </tbody>
         </table>
       </div>
-
-      <p className="note">
-        Calculated automatically from weekly numbers. Each week counts in the month where most of its days fall (28 Dec–3 Jan counts in January). Self Control shows clean days; YouTube shows hours. Green = goal met, blue = at least 70% of goal, red = below.
-      </p>
     </section>
   );
 }

@@ -10,12 +10,10 @@ import {
   Plus,
   Sun,
 } from 'lucide-react';
-import { Habit, getWeeklyStatus } from './data/habits';
+import { Habit } from './data/habits';
 import {
-  getCurrentWeekIndex,
   getTodayDate,
   getWeekIndexForDate,
-  getWeekRangeText,
 } from './utils/dates';
 import {
   DayNotesStore,
@@ -153,27 +151,11 @@ export function App() {
     saveHabitStore(next);
   };
 
-  const curWeek = getCurrentWeekIndex();
-  const curRecord = store[curWeek] || {};
-  const curGoalsMet = habits.filter((h) => getWeeklyStatus(h, curRecord[h.id]) === 'ok').length;
-  const curLogged = habits.filter((h) => curRecord[h.id] !== undefined).length;
-
-  let activeWeeksCount = 0;
-  for (let w = 0; w <= curWeek; w++) {
-    const rec = store[w];
-    if (rec && habits.some((h) => rec[h.id] !== undefined)) {
-      activeWeeksCount++;
-    }
-  }
-
   return (
     <div className="app-shell">
       <header className="app-header">
         <div className="brand">
-          <h1>2026 Habit Tracker</h1>
-          <span className="brand-subtitle">
-            Week {curWeek + 1} · {getWeekRangeText(curWeek)}
-          </span>
+          <h1>Habit Tracker</h1>
         </div>
 
         <div className="header-actions">
@@ -185,16 +167,6 @@ export function App() {
             aria-label="Add new habit"
           >
             <Plus size={19} strokeWidth={2.5} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setSelectedHabitId(null);
-              setTab('day');
-            }}
-          >
-            <CalendarCheck2 size={16} /> Log Today
           </button>
           <button
             type="button"
@@ -213,27 +185,6 @@ export function App() {
           </button>
         </div>
       </header>
-
-      <div className="summary-strip">
-        <div className="stat-pill">
-          <div className="label">This Week Goals</div>
-          <div className="value">
-            {curGoalsMet} / {habits.length}
-          </div>
-        </div>
-        <div className="stat-pill">
-          <div className="label">Logged This Week</div>
-          <div className="value">
-            {curLogged} / {habits.length}
-          </div>
-        </div>
-        <div className="stat-pill">
-          <div className="label">Weeks Tracked</div>
-          <div className="value">
-            {activeWeeksCount} / {curWeek + 1}
-          </div>
-        </div>
-      </div>
 
       <nav className="desktop-tabs" aria-label="Main navigation">
         {TABS.map(({ key, label, icon: Icon }) => (

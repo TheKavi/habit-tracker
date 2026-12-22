@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Minus, X } from 'lucide-react';
 import { Habit, MONTHS, formatNumber, isMaxHabit, isNumericHabit } from '../data/habits';
 import { DAY_NAMES, getCurrentWeekIndex, getTodayDate } from '../utils/dates';
-import { DAY_SKIP, DayNotesStore, DayStore, fromDateKey, toDateKey } from '../utils/dayStorage';
+import { DAY_SKIP, DayNotesStore, DayStore, toDateKey } from '../utils/dayStorage';
 import { HabitStore } from '../utils/storage';
 
 interface DayViewProps {
@@ -16,8 +16,6 @@ interface DayViewProps {
   onSetDayNote: (dateKey: string, habitId: string, note: string) => void;
   onSelectHabit: (habitId: string) => void;
 }
-
-const YT_PRESETS = [0, 0.25, 0.5, 0.75, 1, 1.5];
 
 function ProgressRing({ ratio, color }: { ratio: number; color: string }) {
   const clamped = Math.max(0, Math.min(1, ratio));
@@ -56,15 +54,22 @@ export function DayView({
 }: DayViewProps) {
   const [dayCount, setDayCount] = useState(60);
   const [popup, setPopup] = useState<{ habitId: string; dateKey: string } | null>(null);
+  const [numDraft, setNumDraft] = useState('');
+
+  const pressTimerRef = useRef<number | null>(null);
+  const longPressedRef = useRef(false);
 
   useEffect(() => {
     if (!popup) return;
+    const val = dayStore[popup.dateKey]?.[popup.habitId];
+    setNumDraft(val !== undefined && val !== DAY_SKIP ? String(val) : '0');
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setPopup(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [popup]);
+  }, [popup, dayStore]);
 
   const today = getTodayDate();
   const todayKey = toDateKey(today);
@@ -89,6 +94,38 @@ export function DayView({
 
   const curWeek = getCurrentWeekIndex();
   const curWeekRecord = habitStore[curWeek] || {};
+
+  const clearPressTimer = () => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+  };
+
+  const handleCellPointerDown = (habit: Habit, dateKey: string) => {
+    longPressedRef.current = false;
+    if (habit.kind !== 'standard') return;
+    clearPressTimer();
+    pressTimerRef.current = window.setTimeout(() => {
+      longPressedRef.current = true;
+      setPopup({ habitId: habit.id, dateKey });
+    }, 450);
+  };
+
+  const handleCellClick = (habit: Habit, dateKey: string) => {
+    if (longPressedRef.current) {
+      longPressedRef.current = false;
+      return;
+    }
+    if (habit.kind !== 'standard') {
+      setPopup({ habitId: habit.id, dateKey });
+      return;
+    }
+    // Standard Yes/No tap cycle: Cross (undefined) -> Tick (1) -> Skip (-1) -> Cross (undefined)
+    const cur = dayStore[dateKey]?.[habit.id];
+    const next = cur === undefined ? 1 : cur === 1 ? DAY_SKIP : undefined;
+    onSetDayValue(dateKey, habit.id, next);
+  };
 
   const renderCellContent = (habit: Habit, val: number | undefined) => {
     if (val === DAY_SKIP) {
@@ -123,17 +160,34 @@ export function DayView({
       );
     }
 
-    // Standard Yes/No habit: default is Cross (✕)
     if (val === 1) {
-      return <Check size={18} strokeWidth={3} style={{ color: habit.color }} />;
+      return <Check size={25} strokeWidth={3.25} style={{ color: habit.color }} />;
     }
-    return <X size={15} strokeWidth={2.5} className="loop-cross" />;
+    return <X size={16} strokeWidth={2.5} className="loop-cross" />;
   };
 
   const popupHabit = popup ? habits.find((h) => h.id === popup.habitId) : undefined;
   const popupVal = popup ? dayStore[popup.dateKey]?.[popup.habitId] : undefined;
   const popupNote = popup ? dayNotes[popup.dateKey]?.[popup.habitId] || '' : '';
-  const popupDate = popup ? fromDateKey(popup.dateKey) : undefined;
+  const isMeasurablePopup = popupHabit ? popupHabit.kind !== 'standard' : false;
+
+  const saveNumericDraft = () => {
+    if (!popup || !popupHabit) return;
+    const trimmed = numDraft.trim();
+    if (trimmed === '') {
+      onSetDayValue(popup.dateKey, popupHabit.id, undefined);
+    } else {
+      const parsed = parseFloat(trimmed);
+      if (!Number.isNaN(parsed)) {
+        onSetDayValue(
+          popup.dateKey,
+          popupHabit.id,
+          popupHabit.kind === 'sc' ? Math.max(0, Math.round(parsed)) : Math.max(0, parsed)
+        );
+      }
+    }
+    setPopup(null);
+  };
 
   return (
     <section aria-label="Loop-style Daily Grid">
@@ -187,7 +241,15 @@ export function DayView({
                       <td
                         key={d.key}
                         className="loop-day-cell"
-                        onClick={() => setPopup({ habitId: habit.id, dateKey: d.key })}
+                        onPointerDown={() => handleCellPointerDown(habit, d.key)}
+                        onPointerUp={clearPressTimer}
+                        onPointerCancel={clearPressTimer}
+                        onPointerLeave={clearPressTimer}
+                        onClick={() => handleCellClick(habit, d.key)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setPopup({ habitId: habit.id, dateKey: d.key });
+                        }}
                         role="button"
                         tabIndex={0}
                         title={hasNote ? dayNotes[d.key][habit.id] : undefined}
@@ -211,9 +273,9 @@ export function DayView({
         </table>
       </div>
 
-      {popup && popupHabit && popupDate && (
+      {popup && popupHabit && (
         <div
-          className="sheet-backdrop"
+          className="mini-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPopup(null);
           }}
@@ -221,167 +283,93 @@ export function DayView({
           aria-modal="true"
           aria-label={`Mark ${popupHabit.name}`}
         >
-          <div className="loop-popup">
-            <div className="loop-popup-head" style={{ borderLeftColor: popupHabit.color }}>
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 17 }}>
-                  {popupHabit.emoji} {popupHabit.name}
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--dim)' }}>
-                  {DAY_NAMES[popupDate.getDay()]}, {popupDate.getDate()}{' '}
-                  {MONTHS[popupDate.getMonth()]} {popupDate.getFullYear()}
-                </div>
-              </div>
-              <button
-                type="button"
-                className="btn btn-icon"
-                onClick={() => setPopup(null)}
-                aria-label="Close"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {isNumericHabit(popupHabit) ? (
-              <>
-                {popupHabit.kind === 'yt' && (
-                  <div className="yt-presets" style={{ marginBottom: 10 }}>
-                    {YT_PRESETS.map((hrs) => (
-                      <button
-                        key={hrs}
-                        type="button"
-                        className={`preset-btn ${popupVal === hrs ? 'active' : ''}`}
-                        onClick={() => {
-                          onSetDayValue(popup.dateKey, popupHabit.id, hrs);
-                          setPopup(null);
-                        }}
-                      >
-                        {hrs === 0 ? '0m' : `${Math.round(hrs * 60)}m`}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="row2" style={{ marginTop: 0, marginBottom: 12 }}>
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    min="0"
-                    placeholder={popupHabit.unit || 'value'}
-                    value={popupVal === undefined || popupVal === DAY_SKIP ? '' : popupVal}
-                    onChange={(e) => {
-                      const parsed = parseFloat(e.target.value);
-                      onSetDayValue(
-                        popup.dateKey,
-                        popupHabit.id,
-                        Number.isNaN(parsed) ? undefined : Math.max(0, parsed)
-                      );
-                    }}
-                    aria-label={`${popupHabit.name} value`}
-                  />
-                  <span>{popupHabit.unit || 'hours'} today</span>
-                </div>
-              </>
-            ) : popupHabit.kind === 'sc' ? (
-              <div className="sc-popup-extra">
-                <div className="yt-presets" style={{ marginBottom: 10 }}>
-                  {[0, 1, 2, 3, 4, 5].map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      className={`preset-btn ${popupVal === t ? 'active' : ''}`}
-                      onClick={() => {
-                        onSetDayValue(popup.dateKey, popupHabit.id, t);
-                        setPopup(null);
-                      }}
-                    >
-                      {t} Time
-                    </button>
-                  ))}
-                </div>
-                <div className="row2" style={{ marginTop: 0 }}>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    step="1"
-                    min="0"
-                    placeholder="0"
-                    value={popupVal === undefined || popupVal === DAY_SKIP ? '' : popupVal}
-                    onChange={(e) => {
-                      const parsed = parseInt(e.target.value, 10);
-                      onSetDayValue(
-                        popup.dateKey,
-                        popupHabit.id,
-                        Number.isNaN(parsed) ? undefined : Math.max(0, parsed)
-                      );
-                    }}
-                    aria-label="Self Control times today"
-                  />
-                  <span>times today (0 = clean day)</span>
-                </div>
-              </div>
-            ) : null}
-
+          <div className="mini-dialog">
             <textarea
-              className="loop-notes-input"
+              className="mini-notes"
               placeholder="Notes"
               value={popupNote}
               onChange={(e) => onSetDayNote(popup.dateKey, popupHabit.id, e.target.value)}
-              aria-label="Notes for this day"
+              aria-label="Notes"
             />
 
-            <div className="loop-action-row">
-              {popupHabit.kind !== 'sc' && !isNumericHabit(popupHabit) ? (
+            {isMeasurablePopup ? (
+              <div className="mini-bar">
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step={popupHabit.kind === 'sc' ? '1' : 'any'}
+                  min="0"
+                  className="mini-num-input"
+                  value={numDraft}
+                  onChange={(e) => setNumDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') saveNumericDraft();
+                  }}
+                  autoFocus
+                  aria-label="Value"
+                />
+                <button type="button" className="mini-bar-btn" onClick={saveNumericDraft}>
+                  SAVE
+                </button>
                 <button
                   type="button"
-                  className={`loop-action-btn tick ${popupVal === 1 ? 'active' : ''}`}
+                  className="mini-bar-btn"
+                  onClick={() => {
+                    onSetDayValue(popup.dateKey, popupHabit.id, DAY_SKIP);
+                    setPopup(null);
+                  }}
+                >
+                  SKIP
+                </button>
+              </div>
+            ) : (
+              <div className="mini-bar">
+                <button
+                  type="button"
+                  className="mini-bar-btn"
                   onClick={() => {
                     onSetDayValue(popup.dateKey, popupHabit.id, 1);
                     setPopup(null);
                   }}
-                  title="Tick (Done)"
+                  title="Tick"
+                  aria-label="Tick"
                 >
-                  <Check size={20} strokeWidth={3} />
-                  <span>Tick</span>
+                  <Check
+                    size={20}
+                    strokeWidth={3}
+                    style={{ color: popupVal === 1 ? popupHabit.color : 'var(--ink)' }}
+                  />
                 </button>
-              ) : (
                 <button
                   type="button"
-                  className="loop-action-btn tick active"
-                  onClick={() => setPopup(null)}
-                  title="Save"
+                  className="mini-bar-btn"
+                  onClick={() => {
+                    onSetDayValue(popup.dateKey, popupHabit.id, DAY_SKIP);
+                    setPopup(null);
+                  }}
+                  title="Skip"
+                  aria-label="Skip"
                 >
-                  <Check size={20} strokeWidth={3} />
-                  <span>Save</span>
+                  <Minus
+                    size={20}
+                    strokeWidth={3}
+                    style={{ color: popupVal === DAY_SKIP ? popupHabit.color : 'var(--ink)' }}
+                  />
                 </button>
-              )}
-
-              <button
-                type="button"
-                className={`loop-action-btn skip ${popupVal === DAY_SKIP ? 'active' : ''}`}
-                onClick={() => {
-                  onSetDayValue(popup.dateKey, popupHabit.id, DAY_SKIP);
-                  setPopup(null);
-                }}
-                title="Skip"
-              >
-                <Minus size={20} strokeWidth={3} />
-                <span>Skip</span>
-              </button>
-
-              <button
-                type="button"
-                className={`loop-action-btn cross ${popupVal === undefined ? 'active' : ''}`}
-                onClick={() => {
-                  onSetDayValue(popup.dateKey, popupHabit.id, undefined);
-                  setPopup(null);
-                }}
-                title="Cross (Clear)"
-              >
-                <X size={20} strokeWidth={2.5} />
-                <span>Cross</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className="mini-bar-btn"
+                  onClick={() => {
+                    onSetDayValue(popup.dateKey, popupHabit.id, undefined);
+                    setPopup(null);
+                  }}
+                  title="Cross"
+                  aria-label="Cross"
+                >
+                  <X size={20} strokeWidth={2.5} />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

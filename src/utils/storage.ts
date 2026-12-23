@@ -9,9 +9,9 @@ const THEME_KEY = 'h26_theme';
 
 export type ThemePreference = 'light' | 'dark';
 
-export function loadHabits(): Habit[] {
+export function loadHabits(prefix = ''): Habit[] {
   try {
-    const raw = localStorage.getItem(HABITS_KEY);
+    const raw = localStorage.getItem(prefix + HABITS_KEY);
     if (!raw) return DEFAULT_HABITS;
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_HABITS;
@@ -20,17 +20,17 @@ export function loadHabits(): Habit[] {
   }
 }
 
-export function saveHabits(habits: Habit[]): void {
+export function saveHabits(habits: Habit[], prefix = ''): void {
   try {
-    localStorage.setItem(HABITS_KEY, JSON.stringify(habits));
+    localStorage.setItem(prefix + HABITS_KEY, JSON.stringify(habits));
   } catch {
     // Ignore storage errors
   }
 }
 
-export function loadHabitStore(): HabitStore {
+export function loadHabitStore(prefix = ''): HabitStore {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(prefix + STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -39,9 +39,9 @@ export function loadHabitStore(): HabitStore {
   }
 }
 
-export function saveHabitStore(store: HabitStore): void {
+export function saveHabitStore(store: HabitStore, prefix = ''): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+    localStorage.setItem(prefix + STORAGE_KEY, JSON.stringify(store));
   } catch {
     // Ignore storage quota errors
   }

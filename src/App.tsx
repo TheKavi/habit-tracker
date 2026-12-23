@@ -34,6 +34,11 @@ import {
   saveHabits,
   saveThemePreference,
 } from './utils/storage';
+import {
+  getCurrentUser,
+  getUserPrefix,
+  logoutUser,
+} from './utils/auth';
 import { DayView } from './components/DayView';
 import { WeeksGrid } from './components/WeeksGrid';
 import { MonthsTable } from './components/MonthsTable';
@@ -41,6 +46,7 @@ import { DataView } from './components/DataView';
 import { AddHabitModal } from './components/AddHabitModal';
 import { EditHabitModal } from './components/EditHabitModal';
 import { HabitDetailView } from './components/HabitDetailView';
+import { AuthScreen } from './components/AuthScreen';
 
 type TabKey = 'day' | 'grid' | 'months' | 'data';
 
@@ -52,16 +58,38 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof CalendarDays }> = [
 ];
 
 export function App() {
-  const [habits, setHabits] = useState<Habit[]>(() => loadHabits());
-  const [store, setStore] = useState<HabitStore>(() => loadHabitStore());
-  const [dayStore, setDayStore] = useState<DayStore>(() => loadDayStore());
-  const [dayNotes, setDayNotes] = useState<DayNotesStore>(() => loadDayNotes());
+  const [currentUser, setCurrentUser] = useState<string | null>(() => getCurrentUser());
+  const userPrefix = currentUser ? getUserPrefix(currentUser) : '';
+
+  const [habits, setHabits] = useState<Habit[]>(() =>
+    currentUser ? loadHabits(getUserPrefix(currentUser)) : []
+  );
+  const [store, setStore] = useState<HabitStore>(() =>
+    currentUser ? loadHabitStore(getUserPrefix(currentUser)) : {}
+  );
+  const [dayStore, setDayStore] = useState<DayStore>(() =>
+    currentUser ? loadDayStore(getUserPrefix(currentUser)) : {}
+  );
+  const [dayNotes, setDayNotes] = useState<DayNotesStore>(() =>
+    currentUser ? loadDayNotes(getUserPrefix(currentUser)) : {}
+  );
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() => toDateKey(getTodayDate()));
   const [theme, setTheme] = useState<ThemePreference>(() => loadThemePreference());
   const [tab, setTab] = useState<TabKey>('day');
   const [addHabitOpen, setAddHabitOpen] = useState(false);
   const [selectedHabitId, setSelectedHabitId] = useState<string | null>(null);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const prefix = getUserPrefix(currentUser);
+    setHabits(loadHabits(prefix));
+    setStore(loadHabitStore(prefix));
+    setDayStore(loadDayStore(prefix));
+    setDayNotes(loadDayNotes(prefix));
+    setSelectedHabitId(null);
+    setTab('day');
+  }, [currentUser]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -82,12 +110,12 @@ export function App() {
         dayRec[habitId] = value;
       }
       nextDays[dateKey] = dayRec;
-      saveDayStore(nextDays);
+      saveDayStore(nextDays, userPrefix);
 
       const weekIdx = getWeekIndexForDate(fromDateKey(dateKey));
       setStore((prevStore) => {
         const rolled = rollupWeekFromDays(weekIdx, nextDays, prevStore, habits);
-        saveHabitStore(rolled);
+        saveHabitStore(rolled, userPrefix);
         return rolled;
       });
 
@@ -105,7 +133,7 @@ export function App() {
         rec[habitId] = note;
       }
       next[dateKey] = rec;
-      saveDayNotes(next);
+      saveDayNotes(next, userPrefix);
       return next;
     });
   };
@@ -113,7 +141,7 @@ export function App() {
   const handleAddHabit = (newHabit: Habit) => {
     setHabits((prev) => {
       const next = [...prev, newHabit];
-      saveHabits(next);
+      saveHabits(next, userPrefix);
       return next;
     });
   };
@@ -121,7 +149,7 @@ export function App() {
   const handleUpdateHabit = (updated: Habit) => {
     setHabits((prev) => {
       const next = prev.map((h) => (h.id === updated.id ? updated : h));
-      saveHabits(next);
+      saveHabits(next, userPrefix);
       return next;
     });
   };
@@ -129,7 +157,7 @@ export function App() {
   const handleDeleteHabit = (habitId: string) => {
     setHabits((prev) => {
       const next = prev.filter((h) => h.id !== habitId);
-      saveHabits(next);
+      saveHabits(next, userPrefix);
       return next;
     });
   };
@@ -138,8 +166,12 @@ export function App() {
 
   const handleReplaceStore = (next: HabitStore) => {
     setStore(next);
-    saveHabitStore(next);
+    saveHabitStore(next, userPrefix);
   };
+
+  if (!currentUser) {
+    return <AuthScreen onAuth={(username) => setCurrentUser(username)} />;
+  }
 
   return (
     <div className="app-shell">
@@ -228,7 +260,17 @@ export function App() {
                 onSelectHabit={(id) => setSelectedHabitId(id)}
               />
             )}
-            {tab === 'data' && <DataView store={store} onReplaceStore={handleReplaceStore} />}
+            {tab === 'data' && (
+              <DataView
+                username={currentUser}
+                onLogout={() => {
+                  logoutUser();
+                  setCurrentUser(null);
+                }}
+                store={store}
+                onReplaceStore={handleReplaceStore}
+              />
+            )}
           </>
         )}
       </main>

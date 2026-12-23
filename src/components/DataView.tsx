@@ -1,14 +1,16 @@
 import { useRef, useState } from 'react';
-import { Copy, Download, FileUp, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, FileUp, LogOut, RotateCcw, Trash2, Upload, User } from 'lucide-react';
 import { importLoopFile } from '../utils/loopImport';
 import { HabitStore } from '../utils/storage';
 
 interface DataViewProps {
+  username: string;
+  onLogout: () => void;
   store: HabitStore;
   onReplaceStore: (next: HabitStore) => void;
 }
 
-export function DataView({ store, onReplaceStore }: DataViewProps) {
+export function DataView({ username, onLogout, store, onReplaceStore }: DataViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [backupText, setBackupText] = useState('');
   const [backupMsg, setBackupMsg] = useState<{ text: string; isError?: boolean } | null>(null);
@@ -74,6 +76,23 @@ export function DataView({ store, onReplaceStore }: DataViewProps) {
 
   return (
     <section aria-label="Data Import and Backup" className="data-grid">
+      <div className="panel-card" style={{ gridColumn: '1 / -1' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <User size={20} style={{ color: 'var(--acc)' }} />
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 16 }}>{username}</div>
+              <div style={{ fontSize: 12, color: 'var(--dim)' }}>
+                Signed in · your habits are saved under this account
+              </div>
+            </div>
+          </div>
+          <button type="button" className="btn" onClick={onLogout}>
+            <LogOut size={15} /> Log out
+          </button>
+        </div>
+      </div>
+
       <div className="panel-card">
         <h2>
           <Upload size={18} /> Import from Loop Habit Tracker

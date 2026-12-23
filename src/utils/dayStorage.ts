@@ -17,9 +17,9 @@ export type DayRecord = Record<string, number>;
 export type DayStore = Record<string, DayRecord>;
 export type DayNotesStore = Record<string, Record<string, string>>;
 
-export function loadDayNotes(): DayNotesStore {
+export function loadDayNotes(prefix = ''): DayNotesStore {
   try {
-    const raw = localStorage.getItem(DAY_NOTES_KEY);
+    const raw = localStorage.getItem(prefix + DAY_NOTES_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -28,9 +28,9 @@ export function loadDayNotes(): DayNotesStore {
   }
 }
 
-export function saveDayNotes(notes: DayNotesStore): void {
+export function saveDayNotes(notes: DayNotesStore, prefix = ''): void {
   try {
-    localStorage.setItem(DAY_NOTES_KEY, JSON.stringify(notes));
+    localStorage.setItem(prefix + DAY_NOTES_KEY, JSON.stringify(notes));
   } catch {
     // Ignore quota errors
   }
@@ -50,9 +50,9 @@ export function fromDateKey(key: string): Date {
   return new Date(y, m - 1, d);
 }
 
-export function loadDayStore(): DayStore {
+export function loadDayStore(prefix = ''): DayStore {
   try {
-    const raw = localStorage.getItem(DAYS_STORAGE_KEY);
+    const raw = localStorage.getItem(prefix + DAYS_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -61,9 +61,9 @@ export function loadDayStore(): DayStore {
   }
 }
 
-export function saveDayStore(days: DayStore): void {
+export function saveDayStore(days: DayStore, prefix = ''): void {
   try {
-    localStorage.setItem(DAYS_STORAGE_KEY, JSON.stringify(days));
+    localStorage.setItem(prefix + DAYS_STORAGE_KEY, JSON.stringify(days));
   } catch {
     // Ignore quota errors
   }

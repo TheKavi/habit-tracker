@@ -10,8 +10,6 @@ import { HabitStore } from '../utils/storage';
 interface WeeksGridProps {
   habits: Habit[];
   store: HabitStore;
-  showAllWeeks: boolean;
-  onToggleShowAll: () => void;
   onGoToDay: () => void;
   onSelectHabit: (habitId: string) => void;
 }
@@ -39,13 +37,11 @@ function formatCellDisplay(habit: Habit, weekRecord: Record<string, number> | un
 export function WeeksGrid({
   habits,
   store,
-  showAllWeeks,
-  onToggleShowAll,
   onGoToDay,
   onSelectHabit,
 }: WeeksGridProps) {
   const curWeek = getCurrentWeekIndex();
-  const count = showAllWeeks ? curWeek + 1 : Math.min(curWeek + 1, 8);
+  const count = curWeek + 1;
   const weeks = Array.from({ length: count }, (_, i) => curWeek - i);
 
   return (
@@ -97,31 +93,8 @@ export function WeeksGrid({
                 })}
               </tr>
             ))}
-            <tr className="summary-row">
-              <td>Goals met</td>
-              {weeks.map((w) => {
-                const rec = store[w];
-                let metCount = 0;
-                let any = false;
-                habits.forEach((h) => {
-                  if (rec?.[h.id] !== undefined) any = true;
-                  if (getWeeklyStatus(h, rec?.[h.id]) === 'ok') metCount++;
-                });
-                return (
-                  <td key={w} className="val">
-                    {any ? `${metCount}/${habits.length}` : '·'}
-                  </td>
-                );
-              })}
-            </tr>
           </tbody>
         </table>
-      </div>
-
-      <div className="controls-row">
-        <button className="btn" onClick={onToggleShowAll}>
-          {showAllWeeks ? 'Show recent 8 weeks' : `Show all ${curWeek + 1} weeks`}
-        </button>
       </div>
     </section>
   );

@@ -7,7 +7,7 @@ const STORAGE_KEY = 'h26';
 const HABITS_KEY = 'h26_habits';
 const THEME_KEY = 'h26_theme';
 
-export type ThemePreference = 'system' | 'light' | 'dark';
+export type ThemePreference = 'light' | 'dark';
 
 export function loadHabits(): Habit[] {
   try {
@@ -50,10 +50,10 @@ export function saveHabitStore(store: HabitStore): void {
 export function loadThemePreference(): ThemePreference {
   try {
     const val = localStorage.getItem(THEME_KEY);
-    if (val === 'light' || val === 'dark' || val === 'system') return val;
-    return 'system';
+    if (val === 'light' || val === 'dark') return val;
+    return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   } catch {
-    return 'system';
+    return 'dark';
   }
 }
 

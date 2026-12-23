@@ -303,6 +303,16 @@ textarea:focus-visible {
   border-radius: var(--radius-md);
   background: var(--card);
   box-shadow: var(--shadow-sm);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.table-scroll::-webkit-scrollbar,
+.chart-wrap::-webkit-scrollbar,
+.history-bars::-webkit-scrollbar,
+.cal-scroll::-webkit-scrollbar,
+.freq-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 table {
@@ -314,10 +324,12 @@ table {
 
 th,
 td {
-  padding: 9px 8px;
+  padding: 0 8px;
+  height: 48px;
   text-align: center;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
+  vertical-align: middle;
 }
 
 tbody tr:last-child td {
@@ -362,7 +374,10 @@ th:first-child {
   z-index: 2;
   border-right: 1px solid var(--line);
   font-weight: 600;
-  max-width: 170px;
+  width: 158px;
+  min-width: 158px;
+  max-width: 158px;
+  padding: 0 10px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -621,23 +636,17 @@ textarea {
   color: var(--bad-ink);
 }
 
-/* Modal / Bottom Sheet */
+/* Modal / Centered Popup */
 .sheet-backdrop {
   position: fixed;
   inset: 0;
   z-index: 30;
-  background: rgba(0, 0, 0, 0.48);
+  background: rgba(0, 0, 0, 0.55);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
+  padding: 16px;
   backdrop-filter: blur(2px);
-}
-
-@media (min-width: 680px) {
-  .sheet-backdrop {
-    align-items: center;
-    padding: 20px;
-  }
 }
 
 .sheet-panel {
@@ -930,8 +939,9 @@ input[type='number'] {
 /* Loop-style Day Grid & Action Popup */
 .loop-grid th:not(:first-child),
 .loop-grid td.loop-day-cell {
-  min-width: 52px;
-  padding: 10px 6px;
+  min-width: 54px;
+  height: 48px;
+  padding: 0 6px;
 }
 
 .loop-habit-cell {
@@ -1020,16 +1030,10 @@ input[type='number'] {
   background: var(--card);
   width: 100%;
   max-width: 380px;
-  border-radius: 18px 18px 0 0;
-  padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
   box-shadow: var(--shadow-md);
-}
-
-@media (min-width: 680px) {
-  .loop-popup {
-    border-radius: 16px;
-    padding: 18px;
-  }
 }
 
 .loop-popup-head {
@@ -1357,11 +1361,12 @@ input[type='number'] {
 .chart-wrap {
   width: 100%;
   overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .score-svg {
   width: 100%;
-  min-width: 340px;
   height: auto;
   display: block;
 }
@@ -1396,6 +1401,8 @@ input[type='number'] {
   height: 150px;
   overflow-x: auto;
   padding-top: 16px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .hbar-col {
@@ -1441,6 +1448,8 @@ input[type='number'] {
 /* Calendar Heatmap */
 .cal-scroll {
   overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .cal-grid {
@@ -1468,6 +1477,24 @@ input[type='number'] {
   display: flex;
   align-items: center;
   justify-content: center;
+  user-select: none;
+}
+
+.cal-grid.zoomed .cal-cell {
+  width: 36px;
+  height: 36px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+
+.cal-cell.today {
+  border: 2px solid var(--acc);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.cal-cell.editable {
+  cursor: pointer;
 }
 
 .cal-cell.done {
@@ -1477,8 +1504,8 @@ input[type='number'] {
 }
 
 .cal-cell.skip {
-  opacity: 0.45;
-  text-decoration: line-through;
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .cal-cell.future {
@@ -1539,6 +1566,8 @@ input[type='number'] {
 /* Frequency Bubble Matrix */
 .freq-scroll {
   overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .freq-table {

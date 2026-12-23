@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowLeft, Bell, Calendar, Pencil, Target, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Bell, Calendar, Pencil, Target, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   Habit,
   MONTHS,
@@ -25,6 +25,7 @@ interface HabitDetailViewProps {
   dayStore: DayStore;
   onBack: () => void;
   onEditHabit: () => void;
+  onSetDayValue: (dateKey: string, habitId: string, value: number | undefined) => void;
   onDeleteHabit?: (habitId: string) => void;
 }
 
@@ -91,11 +92,23 @@ export function HabitDetailView({
   dayStore,
   onBack,
   onEditHabit,
+  onSetDayValue,
   onDeleteHabit,
 }: HabitDetailViewProps) {
-  const [historyMode, setHistoryMode] = useState<'week' | 'month'>('week');
+  const [scoreMode, setScoreMode] = useState<'day' | 'week' | 'month'>('week');
+  const [historyMode, setHistoryMode] = useState<'day' | 'week' | 'month'>('week');
+  const [calEdit, setCalEdit] = useState(false);
+  const [calZoom, setCalZoom] = useState(false);
+  const calScrollRef = useRef<HTMLDivElement>(null);
   const curWeek = getCurrentWeekIndex();
   const today = getTodayDate();
+  const todayKey = toDateKey(today);
+
+  useEffect(() => {
+    if (calScrollRef.current) {
+      calScrollRef.current.scrollLeft = calScrollRef.current.scrollWidth;
+    }
+  }, [calZoom]);
 
   // 1. Overview stats
   let totalDone = 0;
@@ -142,7 +155,6 @@ export function HabitDetailView({
 
   // 1b. Target breakdown (Today, Week, Month, Quarter, Year) for measurable / sc / yt habits
   const showTargetCard = isNumericHabit(habit) || habit.kind === 'sc';
-  const todayKey = toDateKey(today);
   const todayRaw = dayStore[todayKey]?.[habit.id];
   const todayTargetVal =
     habit.kind === 'sc'
@@ -201,39 +213,87 @@ export function HabitDetailView({
     { label: 'Year', val: formatNumber(yearTargetVal), goal: formatNumber(habit.goal * 53) },
   ];
 
-  // 2. Score trend (last 12 weeks)
-  const scoreWeeksCount = Math.min(curWeek + 1, 12);
+  // 2. Score trend (Day / Week / Month)
+  const scoreWeeksCount = Math.min(curWeek + 1, 10);
   const scoreWeeks = Array.from(
     { length: scoreWeeksCount },
     (_, i) => curWeek - (scoreWeeksCount - 1 - i)
   );
-  const scorePoints = scoreWeeks.map((w) => {
-    const v = habitStore[w]?.[habit.id];
-    let pct = 0;
-    if (v !== undefined) {
-      if (isMaxHabit(habit)) {
-        pct = v <= habit.goal ? 100 : Math.max(0, Math.round((1 - (v - habit.goal) / habit.goal) * 100));
-      } else {
-        pct = Math.min(100, Math.round((v / habit.goal) * 100));
-      }
-    }
-    const { days, month } = getWeekHeaderParts(w);
-    return { w, pct, label: `${days.split('–')[0]} ${month}` };
-  });
 
-  // 3. History bars (Week or Month)
+  const scorePoints =
+    scoreMode === 'day'
+      ? Array.from({ length: 14 }, (_, i) => {
+          const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (13 - i));
+          const key = toDateKey(d);
+          const v = dayStore[key]?.[habit.id];
+          const pct = isDayDone(habit, v) ? 100 : 0;
+          return { key, pct, label: `${d.getDate()}` };
+        })
+      : scoreMode === 'week'
+      ? scoreWeeks.map((w) => {
+          const v = habitStore[w]?.[habit.id];
+          let pct = 0;
+          if (v !== undefined) {
+            if (isMaxHabit(habit)) {
+              pct =
+                v <= habit.goal
+                  ? 100
+                  : Math.max(0, Math.round((1 - (v - habit.goal) / habit.goal) * 100));
+            } else {
+              pct = Math.min(100, Math.round((v / habit.goal) * 100));
+            }
+          }
+          const { days, month } = getWeekHeaderParts(w);
+          return { key: String(w), pct, label: `${days.split('–')[0]} ${month}` };
+        })
+      : Array.from({ length: curMonth + 1 }, (_, mIdx) => {
+          let sum = 0;
+          let wks = 0;
+          WEEK_TO_MONTH.forEach((mapped, wIdx) => {
+            if (mapped === mIdx && wIdx <= curWeek) {
+              wks++;
+              sum += habitStore[wIdx]?.[habit.id] ?? 0;
+            }
+          });
+          const mGoal = habit.goal * Math.max(1, wks);
+          const pct = isMaxHabit(habit)
+            ? sum <= mGoal
+              ? 100
+              : Math.max(0, Math.round((1 - (sum - mGoal) / mGoal) * 100))
+            : Math.min(100, Math.round((sum / mGoal) * 100));
+          return { key: MONTHS[mIdx], pct, label: MONTHS[mIdx] };
+        });
+
+  // 3. History bars (Day / Week / Month)
   const historyBars =
-    historyMode === 'week'
+    historyMode === 'day'
+      ? Array.from({ length: 14 }, (_, i) => {
+          const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (13 - i));
+          const key = toDateKey(d);
+          const raw = dayStore[key]?.[habit.id];
+          const value =
+            raw === undefined || raw === DAY_SKIP
+              ? 0
+              : habit.kind === 'sc'
+              ? raw
+              : isNumericHabit(habit)
+              ? formatNumber(raw)
+              : raw === 1
+              ? 1
+              : 0;
+          return { label: `${d.getDate()}`, value };
+        })
+      : historyMode === 'week'
       ? scoreWeeks.map((w) => ({
           label: getWeekHeaderParts(w).days.split('–')[0] + ' ' + getWeekHeaderParts(w).month,
           value: habitStore[w]?.[habit.id] ?? 0,
         }))
-      : MONTHS.map((m, mIdx) => {
+      : Array.from({ length: curMonth + 1 }, (_, mIdx) => {
           let sum = 0;
           WEEK_TO_MONTH.forEach((mapped, wIdx) => {
             if (mapped === mIdx) sum += habitStore[wIdx]?.[habit.id] ?? 0;
           });
-          return { label: m, value: formatNumber(sum) };
+          return { label: MONTHS[mIdx], value: formatNumber(sum) };
         });
 
   const maxHistoryVal = Math.max(1, ...historyBars.map((b) => b.value));
@@ -262,18 +322,19 @@ export function HabitDetailView({
 
   // SVG Score chart geometry
   const svgW = 560;
-  const svgH = 160;
-  const padX = 32;
-  const padY = 18;
+  const svgH = 176;
+  const padX = 34;
+  const padTop = 16;
+  const padBottom = 28;
   const chartW = svgW - padX * 2;
-  const chartH = svgH - padY * 2;
+  const chartH = svgH - padTop - padBottom;
   const polylinePoints = scorePoints
     .map((pt, i) => {
       const x =
         scorePoints.length === 1
           ? padX + chartW / 2
           : padX + (i / (scorePoints.length - 1)) * chartW;
-      const y = padY + chartH - (pt.pct / 100) * chartH;
+      const y = padTop + chartH - (pt.pct / 100) * chartH;
       return `${x},${y}`;
     })
     .join(' ');
@@ -402,16 +463,27 @@ export function HabitDetailView({
       <div className="detail-card">
         <div className="detail-card-head">
           <h3 style={{ color: habit.color }}>Score</h3>
-          <span className="detail-pill">Last {scorePoints.length} weeks</span>
+          <div className="seg-toggle">
+            {(['day', 'week', 'month'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                className={scoreMode === m ? 'active' : ''}
+                onClick={() => setScoreMode(m)}
+              >
+                {m[0].toUpperCase() + m.slice(1)}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="chart-wrap">
           <svg viewBox={`0 0 ${svgW} ${svgH}`} className="score-svg" role="img" aria-label="Score trend">
             {[0, 25, 50, 75, 100].map((tick) => {
-              const y = padY + chartH - (tick / 100) * chartH;
+              const y = padTop + chartH - (tick / 100) * chartH;
               return (
                 <g key={tick}>
                   <line x1={padX} y1={y} x2={svgW - padX} y2={y} stroke="var(--line)" strokeWidth="1" />
-                  <text x={padX - 6} y={y + 4} textAnchor="end" fontSize="10" fill="var(--dim)">
+                  <text x={padX - 6} y={y + 4} textAnchor="end" fontSize="11" fill="var(--dim)">
                     {tick}%
                   </text>
                 </g>
@@ -432,12 +504,13 @@ export function HabitDetailView({
                 scorePoints.length === 1
                   ? padX + chartW / 2
                   : padX + (i / (scorePoints.length - 1)) * chartW;
-              const y = padY + chartH - (pt.pct / 100) * chartH;
+              const y = padTop + chartH - (pt.pct / 100) * chartH;
+              const step = Math.max(1, Math.ceil(scorePoints.length / 6));
               return (
-                <g key={pt.w}>
+                <g key={pt.key}>
                   <circle cx={x} cy={y} r="4.5" fill={habit.color} stroke="var(--card)" strokeWidth="1.5" />
-                  {i % Math.max(1, Math.floor(scorePoints.length / 6)) === 0 && (
-                    <text x={x} y={svgH - 2} textAnchor="middle" fontSize="10" fill="var(--dim)">
+                  {(i % step === 0 || i === scorePoints.length - 1) && (
+                    <text x={x} y={svgH - 6} textAnchor="middle" fontSize="11" fill="var(--dim)">
                       {pt.label}
                     </text>
                   )}
@@ -453,27 +526,25 @@ export function HabitDetailView({
         <div className="detail-card-head">
           <h3 style={{ color: habit.color }}>History</h3>
           <div className="seg-toggle">
-            <button
-              type="button"
-              className={historyMode === 'week' ? 'active' : ''}
-              onClick={() => setHistoryMode('week')}
-            >
-              Week
-            </button>
-            <button
-              type="button"
-              className={historyMode === 'month' ? 'active' : ''}
-              onClick={() => setHistoryMode('month')}
-            >
-              Month
-            </button>
+            {(['day', 'week', 'month'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                className={historyMode === m ? 'active' : ''}
+                onClick={() => setHistoryMode(m)}
+              >
+                {m[0].toUpperCase() + m.slice(1)}
+              </button>
+            ))}
           </div>
         </div>
         <div className="history-bars">
-          {historyBars.map((bar) => {
+          {historyBars.map((bar, idx) => {
             const hPct = Math.round((bar.value / maxHistoryVal) * 100);
+            const showLabel =
+              historyMode !== 'week' || idx % 2 === 0 || idx === historyBars.length - 1;
             return (
-              <div key={bar.label} className="hbar-col" title={`${bar.label}: ${bar.value}`}>
+              <div key={`${bar.label}-${idx}`} className="hbar-col" title={`${bar.label}: ${bar.value}`}>
                 <span className="hbar-val">{bar.value > 0 ? bar.value : ''}</span>
                 <div className="hbar-track">
                   <div
@@ -484,7 +555,7 @@ export function HabitDetailView({
                     }}
                   />
                 </div>
-                <span className="hbar-lbl">{bar.label}</span>
+                <span className="hbar-lbl">{showLabel ? bar.label : ''}</span>
               </div>
             );
           })}
@@ -495,10 +566,21 @@ export function HabitDetailView({
       <div className="detail-card">
         <div className="detail-card-head">
           <h3 style={{ color: habit.color }}>Calendar</h3>
-          <span className="detail-pill">Last {calWeeksCount} weeks</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button
+              type="button"
+              className="btn btn-icon"
+              style={{ width: 32, height: 32, padding: 0 }}
+              onClick={() => setCalZoom((z) => !z)}
+              title={calZoom ? 'Zoom out calendar' : 'Zoom in calendar'}
+              aria-label={calZoom ? 'Zoom out calendar' : 'Zoom in calendar'}
+            >
+              {calZoom ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
+            </button>
+          </div>
         </div>
-        <div className="cal-scroll">
-          <div className="cal-grid">
+        <div className="cal-scroll" ref={calScrollRef}>
+          <div className={`cal-grid ${calZoom ? 'zoomed' : ''}`}>
             {DAY_NAMES.map((dayName, dayIdx) => (
               <div key={dayName} className="cal-row">
                 {calWeeks.map((w) => {
@@ -513,14 +595,41 @@ export function HabitDetailView({
                   const done = isDayDone(habit, val);
                   const skipped = val === DAY_SKIP;
                   const isFuture = dt.getTime() > today.getTime();
+                  const isToday = key === todayKey;
+
+                  const cycleCalendarDay = () => {
+                    if (isFuture) return;
+                    const doneVal = habit.kind === 'sc' ? 0 : isNumericHabit(habit) ? formatNumber(habit.goal / 7) : 1;
+                    if (done) {
+                      onSetDayValue(key, habit.id, DAY_SKIP);
+                    } else if (skipped) {
+                      onSetDayValue(key, habit.id, undefined);
+                    } else {
+                      onSetDayValue(key, habit.id, doneVal);
+                    }
+                  };
+
                   return (
                     <div
                       key={key}
                       className={`cal-cell ${done ? 'done' : ''} ${skipped ? 'skip' : ''} ${
                         isFuture ? 'future' : ''
-                      }`}
-                      style={done ? { backgroundColor: habit.color } : undefined}
-                      title={`${dayName} ${dt.getDate()} ${MONTHS[dt.getMonth()]}`}
+                      } ${isToday ? 'today' : ''} ${calEdit && !isFuture ? 'editable' : ''}`}
+                      style={
+                        done
+                          ? { backgroundColor: habit.color }
+                          : skipped
+                          ? {
+                              backgroundImage: `repeating-linear-gradient(45deg, ${habit.color}55, ${habit.color}55 4px, transparent 4px, transparent 8px)`,
+                              borderColor: habit.color,
+                            }
+                          : undefined
+                      }
+                      onClick={() => {
+                        if (calEdit) cycleCalendarDay();
+                      }}
+                      onDoubleClick={cycleCalendarDay}
+                      title={`${dayName} ${dt.getDate()} ${MONTHS[dt.getMonth()]} (double-click to toggle)`}
                     >
                       {dt.getDate()}
                     </div>
@@ -530,6 +639,16 @@ export function HabitDetailView({
               </div>
             ))}
           </div>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 10 }}>
+          <button
+            type="button"
+            className={`btn ${calEdit ? 'btn-primary' : ''}`}
+            style={{ padding: '6px 18px', fontSize: 12, letterSpacing: '0.06em' }}
+            onClick={() => setCalEdit((v) => !v)}
+          >
+            {calEdit ? 'DONE' : 'EDIT'}
+          </button>
         </div>
       </div>
 

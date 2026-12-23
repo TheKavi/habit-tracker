@@ -5,8 +5,8 @@ import {
   WEEK_TO_MONTH,
   formatNumber,
   getMonthlyStatus,
-  isMaxHabit,
 } from '../data/habits';
+import { getTodayDate } from '../utils/dates';
 import { HabitStore } from '../utils/storage';
 
 interface MonthsTableProps {
@@ -16,86 +16,58 @@ interface MonthsTableProps {
 }
 
 export function MonthsTable({ habits, store, onSelectHabit }: MonthsTableProps) {
+  const curMonth = getTodayDate().getMonth();
+  const monthIndices = Array.from({ length: curMonth + 1 }, (_, i) => curMonth - i);
+
   return (
-    <section aria-label="Monthly and Yearly Totals">
+    <section aria-label="Monthly Totals">
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
               <th>Habit</th>
-              {MONTHS.map((m, idx) => (
-                <th key={m}>
-                  {m}
-                  <small>{MONTH_WEEK_COUNTS[idx]} wks</small>
+              {monthIndices.map((mIdx) => (
+                <th key={MONTHS[mIdx]} className={mIdx === curMonth ? 'cur' : ''}>
+                  {MONTHS[mIdx]}
+                  <small>{MONTH_WEEK_COUNTS[mIdx]} wks</small>
                 </th>
               ))}
-              <th>
-                Year<small>done</small>
-              </th>
-              <th>
-                Year<small>goal</small>
-              </th>
-              <th>
-                Year<small>%</small>
-              </th>
             </tr>
           </thead>
           <tbody>
-            {habits.map((habit) => {
-              let yearTotal = 0;
-              let yearGoal = 0;
-              let anyYear = false;
+            {habits.map((habit) => (
+              <tr key={habit.id}>
+                <td
+                  title={`View ${habit.name} details`}
+                  className="clickable-habit"
+                  onClick={() => onSelectHabit(habit.id)}
+                >
+                  {habit.emoji} {habit.name}
+                </td>
+                {monthIndices.map((monthIdx) => {
+                  let sum = 0;
+                  let anyMonth = false;
+                  let weekCount = 0;
 
-              const monthCells = MONTHS.map((m, monthIdx) => {
-                let sum = 0;
-                let anyMonth = false;
-                let weekCount = 0;
+                  WEEK_TO_MONTH.forEach((mappedMonth, weekIdx) => {
+                    if (mappedMonth !== monthIdx) return;
+                    weekCount++;
+                    const val = store[weekIdx]?.[habit.id];
+                    if (val !== undefined) {
+                      anyMonth = true;
+                      sum += val;
+                    }
+                  });
 
-                WEEK_TO_MONTH.forEach((mappedMonth, weekIdx) => {
-                  if (mappedMonth !== monthIdx) return;
-                  weekCount++;
-                  const val = store[weekIdx]?.[habit.id];
-                  if (val !== undefined) {
-                    anyMonth = true;
-                    sum += val;
-                  }
-                });
-
-                yearGoal += habit.goal * weekCount;
-                if (anyMonth) {
-                  yearTotal += sum;
-                  anyYear = true;
-                }
-
-                const status = anyMonth ? getMonthlyStatus(habit, sum, weekCount) : '';
-                return (
-                  <td key={m} className={`val ${status}`}>
-                    {anyMonth ? formatNumber(sum) : '–'}
-                  </td>
-                );
-              });
-
-              const yearPct =
-                isMaxHabit(habit) || !anyYear || yearGoal === 0
-                  ? ''
-                  : `${Math.round((yearTotal / yearGoal) * 100)}%`;
-
-              return (
-                <tr key={habit.id}>
-                  <td
-                    title={`View ${habit.name} details`}
-                    className="clickable-habit"
-                    onClick={() => onSelectHabit(habit.id)}
-                  >
-                    {habit.emoji} {habit.name}
-                  </td>
-                  {monthCells}
-                  <td className="val">{anyYear ? formatNumber(yearTotal) : '–'}</td>
-                  <td>{formatNumber(yearGoal)}</td>
-                  <td className="val">{yearPct}</td>
-                </tr>
-              );
-            })}
+                  const status = anyMonth ? getMonthlyStatus(habit, sum, weekCount) : '';
+                  return (
+                    <td key={MONTHS[monthIdx]} className={`cell-btn val ${status}`}>
+                      {anyMonth ? formatNumber(sum) : '–'}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

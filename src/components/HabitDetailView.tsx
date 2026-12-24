@@ -111,6 +111,7 @@ export function HabitDetailView({
   const [calEdit, setCalEdit] = useState(false);
   const [calZoom, setCalZoom] = useState(false);
   const calScrollRef = useRef<HTMLDivElement>(null);
+  const freqScrollRef = useRef<HTMLDivElement>(null);
   const curWeek = getCurrentWeekIndex();
   const today = getTodayDate();
   const todayKey = toDateKey(today);
@@ -118,6 +119,9 @@ export function HabitDetailView({
   useEffect(() => {
     if (calScrollRef.current) {
       calScrollRef.current.scrollLeft = calScrollRef.current.scrollWidth;
+    }
+    if (freqScrollRef.current) {
+      freqScrollRef.current.scrollLeft = freqScrollRef.current.scrollWidth;
     }
   }, [calZoom]);
 
@@ -375,9 +379,9 @@ export function HabitDetailView({
   const bestStreaks = computeBestStreaks(habit, dayStore);
   const maxStreak = Math.max(1, ...bestStreaks.map((s) => s.length));
 
-  // 6. Frequency bubble matrix (7 days x 12 months, newest month on the left)
+  // 6. Frequency bubble matrix (7 days x 12 months, current month on the right)
   const freqMonths = Array.from({ length: 12 }, (_, i) => {
-    const dt = new Date(curYear, curMonth - i, 1);
+    const dt = new Date(curYear, curMonth - (11 - i), 1);
     return {
       year: dt.getFullYear(),
       month: dt.getMonth(),
@@ -765,7 +769,7 @@ export function HabitDetailView({
       {/* Frequency Bubble Matrix */}
       <div className="detail-card">
         <h3 style={{ color: habit.color }}>Frequency</h3>
-        <div className="freq-scroll">
+        <div className="freq-scroll" ref={freqScrollRef}>
           <table className="freq-table">
             <tbody>
               {DAY_NAMES.map((dayName, dIdx) => (

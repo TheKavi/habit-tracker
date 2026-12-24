@@ -13,7 +13,6 @@ import {
   DAY_NAMES,
   getCurrentWeekIndex,
   getTodayDate,
-  getWeekHeaderParts,
   getWeekStart,
 } from '../utils/dates';
 import { DAY_SKIP, DayStore, toDateKey } from '../utils/dayStorage';
@@ -45,8 +44,20 @@ interface Streak {
 }
 
 function computeBestStreaks(habit: Habit, dayStore: DayStore): Streak[] {
-  const start = getWeekStart(0);
   const today = getTodayDate();
+  const curWeek = getCurrentWeekIndex();
+  const defaultStart = getWeekStart(curWeek - 52);
+
+  // Find earliest logged date in dayStore if older than 1 year
+  let start = defaultStart;
+  for (const k of Object.keys(dayStore)) {
+    const [y, m, d] = k.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    if (dt.getTime() < start.getTime()) {
+      start = dt;
+    }
+  }
+
   const totalDays = Math.max(
     1,
     Math.floor((today.getTime() - start.getTime()) / 86400000) + 1
@@ -83,7 +94,7 @@ function computeBestStreaks(habit: Habit, dayStore: DayStore): Streak[] {
     streaks.push({ start: curStart, end: curEnd, length: curLen });
   }
 
-  return streaks.sort((a, b) => b.length - a.length).slice(0, 8);
+  return streaks.sort((a, b) => b.length - a.length).slice(0, 5);
 }
 
 export function HabitDetailView({
@@ -95,8 +106,8 @@ export function HabitDetailView({
   onSetDayValue,
   onDeleteHabit,
 }: HabitDetailViewProps) {
-  const [scoreMode, setScoreMode] = useState<'day' | 'week' | 'month'>('week');
-  const [historyMode, setHistoryMode] = useState<'day' | 'week' | 'month'>('week');
+  const [scoreMode, setScoreMode] = useState<'week' | 'month' | 'quarter' | 'year'>('week');
+  const [historyMode, setHistoryMode] = useState<'week' | 'month' | 'quarter' | 'year'>('week');
   const [calEdit, setCalEdit] = useState(false);
   const [calZoom, setCalZoom] = useState(false);
   const calScrollRef = useRef<HTMLDivElement>(null);
@@ -127,6 +138,7 @@ export function HabitDetailView({
   }
 
   const curMonth = today.getMonth();
+  const curYear = today.getFullYear();
   let monthDone = 0;
   let monthGoal = 0;
   WEEK_TO_MONTH.forEach((m, wIdx) => {
@@ -213,24 +225,32 @@ export function HabitDetailView({
     { label: 'Year', val: formatNumber(yearTargetVal), goal: formatNumber(habit.goal * 53) },
   ];
 
-  // 2. Score trend (Day / Week / Month)
-  const scoreWeeksCount = Math.min(curWeek + 1, 10);
+  // 2. Score trend (Week / Month / Quarter / Year)
+  const scoreWeeksCount = 12;
   const scoreWeeks = Array.from(
     { length: scoreWeeksCount },
     (_, i) => curWeek - (scoreWeeksCount - 1 - i)
   );
 
+  const getWeekLoopLabel = (w: number, idx: number, list: number[]) => {
+    const start = getWeekStart(w);
+    const prevStart = idx > 0 ? getWeekStart(list[idx - 1]) : null;
+    if (!prevStart || start.getMonth() !== prevStart.getMonth()) {
+      return MONTHS[start.getMonth()];
+    }
+    return String(start.getDate());
+  };
+
+  const getQuarterBucket = (offsetFromCur: number) => {
+    const qTotal = curYear * 4 + curQuarter - offsetFromCur;
+    const year = Math.floor(qTotal / 4);
+    const q = ((qTotal % 4) + 4) % 4;
+    return { year, q, label: `Q${q + 1} '${String(year).slice(-2)}` };
+  };
+
   const scorePoints =
-    scoreMode === 'day'
-      ? Array.from({ length: 14 }, (_, i) => {
-          const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (13 - i));
-          const key = toDateKey(d);
-          const v = dayStore[key]?.[habit.id];
-          const pct = isDayDone(habit, v) ? 100 : 0;
-          return { key, pct, label: `${d.getDate()}` };
-        })
-      : scoreMode === 'week'
-      ? scoreWeeks.map((w) => {
+    scoreMode === 'week'
+      ? scoreWeeks.map((w, idx) => {
           const v = habitStore[w]?.[habit.id];
           let pct = 0;
           if (v !== undefined) {
@@ -243,10 +263,10 @@ export function HabitDetailView({
               pct = Math.min(100, Math.round((v / habit.goal) * 100));
             }
           }
-          const { days, month } = getWeekHeaderParts(w);
-          return { key: String(w), pct, label: `${days.split('–')[0]} ${month}` };
+          return { key: String(w), pct, label: getWeekLoopLabel(w, idx, scoreWeeks) };
         })
-      : Array.from({ length: curMonth + 1 }, (_, mIdx) => {
+      : scoreMode === 'month'
+      ? Array.from({ length: curMonth + 1 }, (_, mIdx) => {
           let sum = 0;
           let wks = 0;
           WEEK_TO_MONTH.forEach((mapped, wIdx) => {
@@ -262,44 +282,90 @@ export function HabitDetailView({
               : Math.max(0, Math.round((1 - (sum - mGoal) / mGoal) * 100))
             : Math.min(100, Math.round((sum / mGoal) * 100));
           return { key: MONTHS[mIdx], pct, label: MONTHS[mIdx] };
+        })
+      : scoreMode === 'quarter'
+      ? Array.from({ length: 4 }, (_, i) => {
+          const { year, q, label } = getQuarterBucket(3 - i);
+          let sum = 0;
+          let wks = 0;
+          for (let w = curWeek - 60; w <= curWeek; w++) {
+            const st = getWeekStart(w);
+            const wYear = st.getFullYear();
+            const wQ = Math.floor(st.getMonth() / 3);
+            if (wYear === year && wQ === q) {
+              wks++;
+              sum += habitStore[w]?.[habit.id] ?? 0;
+            }
+          }
+          const qGoal = habit.goal * Math.max(1, wks);
+          const pct = isMaxHabit(habit)
+            ? sum <= qGoal
+              ? 100
+              : Math.max(0, Math.round((1 - (sum - qGoal) / qGoal) * 100))
+            : Math.min(100, Math.round((sum / qGoal) * 100));
+          return { key: label, pct, label };
+        })
+      : [curYear - 1, curYear].map((yr) => {
+          let sum = 0;
+          let wks = 0;
+          for (let w = curWeek - 106; w <= curWeek; w++) {
+            const st = getWeekStart(w);
+            if (st.getFullYear() === yr) {
+              wks++;
+              sum += habitStore[w]?.[habit.id] ?? 0;
+            }
+          }
+          const yGoal = habit.goal * Math.max(1, wks);
+          const pct = isMaxHabit(habit)
+            ? sum <= yGoal
+              ? 100
+              : Math.max(0, Math.round((1 - (sum - yGoal) / yGoal) * 100))
+            : Math.min(100, Math.round((sum / yGoal) * 100));
+          return { key: String(yr), pct, label: String(yr) };
         });
 
-  // 3. History bars (Day / Week / Month)
+  // 3. History bars (Week / Month / Quarter / Year)
   const historyBars =
-    historyMode === 'day'
-      ? Array.from({ length: 14 }, (_, i) => {
-          const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (13 - i));
-          const key = toDateKey(d);
-          const raw = dayStore[key]?.[habit.id];
-          const value =
-            raw === undefined || raw === DAY_SKIP
-              ? 0
-              : habit.kind === 'sc'
-              ? raw
-              : isNumericHabit(habit)
-              ? formatNumber(raw)
-              : raw === 1
-              ? 1
-              : 0;
-          return { label: `${d.getDate()}`, value };
-        })
-      : historyMode === 'week'
-      ? scoreWeeks.map((w) => ({
-          label: getWeekHeaderParts(w).days.split('–')[0] + ' ' + getWeekHeaderParts(w).month,
+    historyMode === 'week'
+      ? scoreWeeks.map((w, idx) => ({
+          label: getWeekLoopLabel(w, idx, scoreWeeks),
           value: habitStore[w]?.[habit.id] ?? 0,
         }))
-      : Array.from({ length: curMonth + 1 }, (_, mIdx) => {
+      : historyMode === 'month'
+      ? Array.from({ length: curMonth + 1 }, (_, mIdx) => {
           let sum = 0;
           WEEK_TO_MONTH.forEach((mapped, wIdx) => {
             if (mapped === mIdx) sum += habitStore[wIdx]?.[habit.id] ?? 0;
           });
           return { label: MONTHS[mIdx], value: formatNumber(sum) };
+        })
+      : historyMode === 'quarter'
+      ? Array.from({ length: 4 }, (_, i) => {
+          const { year, q, label } = getQuarterBucket(3 - i);
+          let sum = 0;
+          for (let w = curWeek - 60; w <= curWeek; w++) {
+            const st = getWeekStart(w);
+            if (st.getFullYear() === year && Math.floor(st.getMonth() / 3) === q) {
+              sum += habitStore[w]?.[habit.id] ?? 0;
+            }
+          }
+          return { label, value: formatNumber(sum) };
+        })
+      : [curYear - 1, curYear].map((yr) => {
+          let sum = 0;
+          for (let w = curWeek - 106; w <= curWeek; w++) {
+            const st = getWeekStart(w);
+            if (st.getFullYear() === yr) {
+              sum += habitStore[w]?.[habit.id] ?? 0;
+            }
+          }
+          return { label: String(yr), value: formatNumber(sum) };
         });
 
   const maxHistoryVal = Math.max(1, ...historyBars.map((b) => b.value));
 
-  // 4. Calendar grid (last 16 weeks, 7 rows Sun..Sat)
-  const calWeeksCount = Math.min(curWeek + 1, 16);
+  // 4. Calendar grid (last 26 weeks, including previous year, 7 rows Sun..Sat)
+  const calWeeksCount = 26;
   const calWeeks = Array.from(
     { length: calWeeksCount },
     (_, i) => curWeek - (calWeeksCount - 1 - i)
@@ -309,16 +375,29 @@ export function HabitDetailView({
   const bestStreaks = computeBestStreaks(habit, dayStore);
   const maxStreak = Math.max(1, ...bestStreaks.map((s) => s.length));
 
-  // 6. Frequency bubble matrix (7 days x 12 months)
-  const freqMatrix: number[][] = Array.from({ length: 7 }, () => Array(12).fill(0));
+  // 6. Frequency bubble matrix (7 days x 12 months, newest month on the left)
+  const freqMonths = Array.from({ length: 12 }, (_, i) => {
+    const dt = new Date(curYear, curMonth - i, 1);
+    return {
+      year: dt.getFullYear(),
+      month: dt.getMonth(),
+      key: `${dt.getFullYear()}-${dt.getMonth()}`,
+      label: MONTHS[dt.getMonth()],
+    };
+  });
+
+  const freqMap = new Map<string, number>();
+  let maxFreq = 1;
   Object.keys(dayStore).forEach((dateKey) => {
     const val = dayStore[dateKey]?.[habit.id];
     if (!isDayDone(habit, val)) return;
     const [y, m, d] = dateKey.split('-').map(Number);
     const dt = new Date(y, m - 1, d);
-    freqMatrix[dt.getDay()][dt.getMonth()]++;
+    const k = `${dt.getDay()}-${dt.getFullYear()}-${dt.getMonth()}`;
+    const next = (freqMap.get(k) || 0) + 1;
+    freqMap.set(k, next);
+    if (next > maxFreq) maxFreq = next;
   });
-  const maxFreq = Math.max(1, ...freqMatrix.flat());
 
   // SVG Score chart geometry
   const svgW = 560;
@@ -464,7 +543,7 @@ export function HabitDetailView({
         <div className="detail-card-head">
           <h3 style={{ color: habit.color }}>Score</h3>
           <div className="seg-toggle">
-            {(['day', 'week', 'month'] as const).map((m) => (
+            {(['week', 'month', 'quarter', 'year'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
@@ -526,7 +605,7 @@ export function HabitDetailView({
         <div className="detail-card-head">
           <h3 style={{ color: habit.color }}>History</h3>
           <div className="seg-toggle">
-            {(['day', 'week', 'month'] as const).map((m) => (
+            {(['week', 'month', 'quarter', 'year'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
@@ -541,8 +620,6 @@ export function HabitDetailView({
         <div className="history-bars">
           {historyBars.map((bar, idx) => {
             const hPct = Math.round((bar.value / maxHistoryVal) * 100);
-            const showLabel =
-              historyMode !== 'week' || idx % 2 === 0 || idx === historyBars.length - 1;
             return (
               <div key={`${bar.label}-${idx}`} className="hbar-col" title={`${bar.label}: ${bar.value}`}>
                 <span className="hbar-val">{bar.value > 0 ? bar.value : ''}</span>
@@ -555,7 +632,7 @@ export function HabitDetailView({
                     }}
                   />
                 </div>
-                <span className="hbar-lbl">{showLabel ? bar.label : ''}</span>
+                <span className="hbar-lbl">{bar.label}</span>
               </div>
             );
           })}
@@ -693,11 +770,11 @@ export function HabitDetailView({
             <tbody>
               {DAY_NAMES.map((dayName, dIdx) => (
                 <tr key={dayName}>
-                  {MONTHS.map((m, mIdx) => {
-                    const count = freqMatrix[dIdx][mIdx];
+                  {freqMonths.map((m) => {
+                    const count = freqMap.get(`${dIdx}-${m.key}`) || 0;
                     const size = count === 0 ? 0 : 6 + Math.round((count / maxFreq) * 12);
                     return (
-                      <td key={m} title={`${dayName} in ${m}: ${count}`}>
+                      <td key={m.key} title={`${dayName} in ${m.label}: ${count}`}>
                         {count > 0 ? (
                           <span
                             className="freq-dot"
@@ -719,8 +796,8 @@ export function HabitDetailView({
             </tbody>
             <tfoot>
               <tr>
-                {MONTHS.map((m) => (
-                  <th key={m}>{m}</th>
+                {freqMonths.map((m) => (
+                  <th key={m.key}>{m.label}</th>
                 ))}
                 <th />
               </tr>

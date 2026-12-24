@@ -3,10 +3,7 @@ import {
   CalendarCheck2,
   CalendarDays,
   CalendarRange,
-  Database,
-  Moon,
-  Plus,
-  Sun,
+  Settings,
 } from 'lucide-react';
 import { DEFAULT_HABITS, Habit } from './data/habits';
 import {
@@ -56,7 +53,7 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof CalendarDays }> = [
   { key: 'day', label: 'Day', icon: CalendarCheck2 },
   { key: 'grid', label: 'Weeks', icon: CalendarDays },
   { key: 'months', label: 'Months', icon: CalendarRange },
-  { key: 'data', label: 'Data', icon: Database },
+  { key: 'data', label: 'Settings', icon: Settings },
 ];
 
 interface AuthUser {
@@ -272,13 +269,13 @@ export function App() {
     });
   };
 
-  const selectedHabit = selectedHabitId ? habits.find((h) => h.id === selectedHabitId) : undefined;
-
-  const handleReplaceStore = (next: HabitStore) => {
-    setStore(next);
-    saveHabitStore(next, userPrefix);
-    syncToCloud(habits, next, dayStore, dayNotes);
+  const handleReorderHabits = (next: Habit[]) => {
+    setHabits(next);
+    saveHabits(next, userPrefix);
+    syncToCloud(next, store, dayStore, dayNotes);
   };
+
+  const selectedHabit = selectedHabitId ? habits.find((h) => h.id === selectedHabitId) : undefined;
 
   if (authLoading) {
     return (
@@ -294,33 +291,6 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <div className="brand">
-          <h1>Habit Tracker</h1>
-        </div>
-
-        <div className="header-actions">
-          <button
-            type="button"
-            className="btn btn-icon"
-            onClick={() => setAddHabitOpen(true)}
-            title="Add new habit"
-            aria-label="Add new habit"
-          >
-            <Plus size={19} strokeWidth={2.5} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-icon"
-            onClick={toggleTheme}
-            title={theme === 'light' ? 'Switch to Dark mode' : 'Switch to Light mode'}
-            aria-label={theme === 'light' ? 'Switch to Dark mode' : 'Switch to Light mode'}
-          >
-            {theme === 'light' ? <Sun size={17} /> : <Moon size={17} />}
-          </button>
-        </div>
-      </header>
-
       <nav className="desktop-tabs" aria-label="Main navigation">
         {TABS.map(({ key, label, icon: Icon }) => (
           <button
@@ -382,12 +352,15 @@ export function App() {
             {tab === 'data' && (
               <DataView
                 username={currentUser.username}
+                habits={habits}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                onOpenAddHabit={() => setAddHabitOpen(true)}
+                onReorderHabits={handleReorderHabits}
                 onLogout={() => {
                   supabaseLogout().catch(() => {});
                   setCurrentUser(null);
                 }}
-                store={store}
-                onReplaceStore={handleReplaceStore}
               />
             )}
           </>

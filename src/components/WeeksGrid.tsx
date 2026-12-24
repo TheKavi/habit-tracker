@@ -1,10 +1,11 @@
+import { useState } from 'react';
 import {
   Habit,
   formatNumber,
   getWeeklyStatus,
   isNumericHabit,
 } from '../data/habits';
-import { getCurrentWeekIndex, getWeekHeaderParts } from '../utils/dates';
+import { getCurrentWeekIndex, getTodayDate, getWeekHeaderParts } from '../utils/dates';
 import { HabitStore } from '../utils/storage';
 
 interface WeeksGridProps {
@@ -26,8 +27,8 @@ function formatCellDisplay(habit: Habit, weekRecord: Record<string, number> | un
   if (habit.kind === 'sc') {
     const times = weekRecord?.sct;
     return {
-      text: String(value),
-      sub: times !== undefined ? `/${times}` : undefined,
+      text: String(times !== undefined ? times : value),
+      sub: undefined,
       status,
     };
   }
@@ -40,28 +41,39 @@ export function WeeksGrid({
   onGoToDay,
   onSelectHabit,
 }: WeeksGridProps) {
+  const [weekCount, setWeekCount] = useState(56);
   const curWeek = getCurrentWeekIndex();
-  const count = curWeek + 1;
-  const weeks = Array.from({ length: count }, (_, i) => curWeek - i);
+  const curYear = getTodayDate().getFullYear();
+  const weeks = Array.from({ length: weekCount }, (_, i) => curWeek - i);
+
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 250) {
+      setWeekCount((c) => c + 26);
+    }
+  };
 
   return (
     <section aria-label="Weekly Habit Grid">
-      <div className="table-scroll">
+      <div className="table-scroll" onScroll={handleScroll}>
         <table>
           <thead>
             <tr>
               <th>Habit</th>
               {weeks.map((w) => {
-                const { days, month } = getWeekHeaderParts(w);
+                const { days, month, year } = getWeekHeaderParts(w);
                 return (
                   <th
                     key={w}
                     className={`week-header ${w === curWeek ? 'cur' : ''}`}
                     onClick={onGoToDay}
-                    title={`Log daily entries for Week ${w + 1} in Day tab`}
+                    title={`Log daily entries in Day tab`}
                   >
                     {days}
-                    <small>{month}</small>
+                    <small>
+                      {month}
+                      {year !== curYear ? ` '${String(year).slice(-2)}` : ''}
+                    </small>
                   </th>
                 );
               })}

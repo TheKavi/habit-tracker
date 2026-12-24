@@ -83,7 +83,7 @@ export function DataView({ username, onLogout, store, onReplaceStore }: DataView
             <div>
               <div style={{ fontWeight: 800, fontSize: 16 }}>{username}</div>
               <div style={{ fontSize: 12, color: 'var(--dim)' }}>
-                Signed in · your habits are saved under this account
+                Signed in · cloud sync active via Supabase
               </div>
             </div>
           </div>

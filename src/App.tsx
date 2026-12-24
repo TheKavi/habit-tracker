@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CalendarCheck2,
   CalendarDays,
@@ -8,7 +8,7 @@ import {
   Plus,
   Sun,
 } from 'lucide-react';
-import { Habit } from './data/habits';
+import { DEFAULT_HABITS, Habit } from './data/habits';
 import {
   getTodayDate,
   getWeekIndexForDate,
@@ -35,10 +35,12 @@ import {
   saveThemePreference,
 } from './utils/storage';
 import {
-  getCurrentUser,
-  getUserPrefix,
-  logoutUser,
-} from './utils/auth';
+  extractDisplayUsername,
+  fetchCloudHabits,
+  supabase,
+  supabaseLogout,
+  upsertCloudHabits,
+} from './utils/supabase';
 import { DayView } from './components/DayView';
 import { WeeksGrid } from './components/WeeksGrid';
 import { MonthsTable } from './components/MonthsTable';
@@ -57,22 +59,20 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof CalendarDays }> = [
   { key: 'data', label: 'Data', icon: Database },
 ];
 
-export function App() {
-  const [currentUser, setCurrentUser] = useState<string | null>(() => getCurrentUser());
-  const userPrefix = currentUser ? getUserPrefix(currentUser) : '';
+interface AuthUser {
+  userId: string;
+  username: string;
+}
 
-  const [habits, setHabits] = useState<Habit[]>(() =>
-    currentUser ? loadHabits(getUserPrefix(currentUser)) : []
-  );
-  const [store, setStore] = useState<HabitStore>(() =>
-    currentUser ? loadHabitStore(getUserPrefix(currentUser)) : {}
-  );
-  const [dayStore, setDayStore] = useState<DayStore>(() =>
-    currentUser ? loadDayStore(getUserPrefix(currentUser)) : {}
-  );
-  const [dayNotes, setDayNotes] = useState<DayNotesStore>(() =>
-    currentUser ? loadDayNotes(getUserPrefix(currentUser)) : {}
-  );
+export function App() {
+  const [authLoading, setAuthLoading] = useState(true);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const userPrefix = currentUser ? `sb_${currentUser.userId}_` : '';
+
+  const [habits, setHabits] = useState<Habit[]>(DEFAULT_HABITS);
+  const [store, setStore] = useState<HabitStore>({});
+  const [dayStore, setDayStore] = useState<DayStore>({});
+  const [dayNotes, setDayNotes] = useState<DayNotesStore>({});
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() => toDateKey(getTodayDate()));
   const [theme, setTheme] = useState<ThemePreference>(() => loadThemePreference());
   const [tab, setTab] = useState<TabKey>('day');
@@ -80,21 +80,126 @@ export function App() {
   const [selectedHabitId, setSelectedHabitId] = useState<string | null>(null);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
 
-  useEffect(() => {
-    if (!currentUser) return;
-    const prefix = getUserPrefix(currentUser);
-    setHabits(loadHabits(prefix));
-    setStore(loadHabitStore(prefix));
-    setDayStore(loadDayStore(prefix));
-    setDayNotes(loadDayNotes(prefix));
-    setSelectedHabitId(null);
-    setTab('day');
-  }, [currentUser]);
+  const cloudReadyRef = useRef(false);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     saveThemePreference(theme);
   }, [theme]);
+
+  // Listen to Supabase Auth session
+  useEffect(() => {
+    let mounted = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
+      if (data.session?.user) {
+        setCurrentUser({
+          userId: data.session.user.id,
+          username: extractDisplayUsername(data.session.user),
+        });
+      }
+      setAuthLoading(false);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      if (session?.user) {
+        setCurrentUser({
+          userId: session.user.id,
+          username: extractDisplayUsername(session.user),
+        });
+      } else {
+        setCurrentUser(null);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Load local cache + sync from Supabase when user signs in
+  useEffect(() => {
+    if (!currentUser) {
+      cloudReadyRef.current = false;
+      return;
+    }
+
+    const prefix = `sb_${currentUser.userId}_`;
+    const localHabits = loadHabits(prefix);
+    const localStore = loadHabitStore(prefix);
+    const localDays = loadDayStore(prefix);
+    const localNotes = loadDayNotes(prefix);
+
+    setHabits(localHabits);
+    setStore(localStore);
+    setDayStore(localDays);
+    setDayNotes(localNotes);
+    setSelectedHabitId(null);
+    setTab('day');
+
+    let active = true;
+    fetchCloudHabits(currentUser.userId).then((cloud) => {
+      if (!active) return;
+      if (cloud) {
+        const nextHabits = cloud.habits.length > 0 ? cloud.habits : DEFAULT_HABITS;
+        setHabits(nextHabits);
+        setStore(cloud.week_store);
+        setDayStore(cloud.day_store);
+        setDayNotes(cloud.day_notes);
+        saveHabits(nextHabits, prefix);
+        saveHabitStore(cloud.week_store, prefix);
+        saveDayStore(cloud.day_store, prefix);
+        saveDayNotes(cloud.day_notes, prefix);
+      } else {
+        // First time on cloud: seed cloud with local/legacy data if present
+        const legacyHabits = loadHabits('');
+        const legacyStore = loadHabitStore('');
+        const legacyDays = loadDayStore('');
+        const legacyNotes = loadDayNotes('');
+        const hasLegacy =
+          Object.keys(legacyDays).length > 0 || Object.keys(legacyStore).length > 0;
+
+        const seedHabits = hasLegacy ? legacyHabits : localHabits;
+        const seedStore = hasLegacy ? legacyStore : localStore;
+        const seedDays = hasLegacy ? legacyDays : localDays;
+        const seedNotes = hasLegacy ? legacyNotes : localNotes;
+
+        setHabits(seedHabits);
+        setStore(seedStore);
+        setDayStore(seedDays);
+        setDayNotes(seedNotes);
+        upsertCloudHabits(currentUser.userId, currentUser.username, {
+          habits: seedHabits,
+          week_store: seedStore,
+          day_store: seedDays,
+          day_notes: seedNotes,
+        }).catch(() => {});
+      }
+      cloudReadyRef.current = true;
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser]);
+
+  const syncToCloud = (
+    nextHabits: Habit[],
+    nextStore: HabitStore,
+    nextDays: DayStore,
+    nextNotes: DayNotesStore
+  ) => {
+    if (!currentUser || !cloudReadyRef.current) return;
+    upsertCloudHabits(currentUser.userId, currentUser.username, {
+      habits: nextHabits,
+      week_store: nextStore,
+      day_store: nextDays,
+      day_notes: nextNotes,
+    }).catch(() => {});
+  };
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -116,6 +221,7 @@ export function App() {
       setStore((prevStore) => {
         const rolled = rollupWeekFromDays(weekIdx, nextDays, prevStore, habits);
         saveHabitStore(rolled, userPrefix);
+        syncToCloud(habits, rolled, nextDays, dayNotes);
         return rolled;
       });
 
@@ -134,6 +240,7 @@ export function App() {
       }
       next[dateKey] = rec;
       saveDayNotes(next, userPrefix);
+      syncToCloud(habits, store, dayStore, next);
       return next;
     });
   };
@@ -142,6 +249,7 @@ export function App() {
     setHabits((prev) => {
       const next = [...prev, newHabit];
       saveHabits(next, userPrefix);
+      syncToCloud(next, store, dayStore, dayNotes);
       return next;
     });
   };
@@ -150,6 +258,7 @@ export function App() {
     setHabits((prev) => {
       const next = prev.map((h) => (h.id === updated.id ? updated : h));
       saveHabits(next, userPrefix);
+      syncToCloud(next, store, dayStore, dayNotes);
       return next;
     });
   };
@@ -158,6 +267,7 @@ export function App() {
     setHabits((prev) => {
       const next = prev.filter((h) => h.id !== habitId);
       saveHabits(next, userPrefix);
+      syncToCloud(next, store, dayStore, dayNotes);
       return next;
     });
   };
@@ -167,10 +277,19 @@ export function App() {
   const handleReplaceStore = (next: HabitStore) => {
     setStore(next);
     saveHabitStore(next, userPrefix);
+    syncToCloud(habits, next, dayStore, dayNotes);
   };
 
+  if (authLoading) {
+    return (
+      <div className="auth-shell">
+        <div style={{ color: 'var(--dim)', fontWeight: 600 }}>Loading...</div>
+      </div>
+    );
+  }
+
   if (!currentUser) {
-    return <AuthScreen onAuth={(username) => setCurrentUser(username)} />;
+    return <AuthScreen onAuth={(user) => setCurrentUser(user)} />;
   }
 
   return (
@@ -262,9 +381,9 @@ export function App() {
             )}
             {tab === 'data' && (
               <DataView
-                username={currentUser}
+                username={currentUser.username}
                 onLogout={() => {
-                  logoutUser();
+                  supabaseLogout().catch(() => {});
                   setCurrentUser(null);
                 }}
                 store={store}

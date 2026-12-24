@@ -1,17 +1,17 @@
 {
-  "name": "2026 Habit Tracker",
-  "short_name": "Habits 2026",
+  "name": "Habit Tracker",
+  "short_name": "Habit Tracker",
   "description": "Daily, weekly, and monthly habit tracker with Loop Habit Tracker import and offline support.",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#000000",
-  "theme_color": "#0f766e",
+  "theme_color": "#000000",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "./icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "./app-icon.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
       "purpose": "any maskable"
     }
   ]

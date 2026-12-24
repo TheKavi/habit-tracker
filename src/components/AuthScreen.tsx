@@ -1,15 +1,13 @@
 import { useState } from 'react';
 import { Lock, LogIn, UserPlus } from 'lucide-react';
-import { hasAnyRegisteredUser, loginUser, registerUser } from '../utils/auth';
+import { supabaseLogin, supabaseRegister } from '../utils/supabase';
 
 interface AuthScreenProps {
-  onAuth: (username: string) => void;
+  onAuth: (user: { userId: string; username: string }) => void;
 }
 
 export function AuthScreen({ onAuth }: AuthScreenProps) {
-  const [mode, setMode] = useState<'register' | 'login'>(() =>
-    hasAnyRegisteredUser() ? 'login' : 'register'
-  );
+  const [mode, setMode] = useState<'register' | 'login'>('register');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -22,10 +20,10 @@ export function AuthScreen({ onAuth }: AuthScreenProps) {
     try {
       const res =
         mode === 'register'
-          ? await registerUser(username, password)
-          : await loginUser(username, password);
+          ? await supabaseRegister(username, password)
+          : await supabaseLogin(username, password);
       if (res.ok) {
-        onAuth(res.username);
+        onAuth({ userId: res.userId, username: res.username });
       } else {
         setError(res.error);
       }
@@ -42,12 +40,20 @@ export function AuthScreen({ onAuth }: AuthScreenProps) {
           <h1>Habit Tracker</h1>
           <p>
             {mode === 'register'
-              ? 'Create your account once to save your habits.'
-              : 'Log in to access your habits.'}
+              ? 'Create your account once to sync your habits across devices.'
+              : 'Log in to access your synced habits.'}
           </p>
         </div>
 
-        <div className="seg-toggle" style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', marginBottom: 16 }}>
+        <div
+          className="seg-toggle"
+          style={{
+            width: '100%',
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            marginBottom: 16,
+          }}
+        >
           <button
             type="button"
             className={mode === 'register' ? 'active' : ''}
@@ -89,7 +95,7 @@ export function AuthScreen({ onAuth }: AuthScreenProps) {
             <span>Password</span>
             <input
               type="password"
-              placeholder="Enter password"
+              placeholder="Min 6 characters"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
@@ -98,8 +104,15 @@ export function AuthScreen({ onAuth }: AuthScreenProps) {
 
           {error && <div className="status-msg error">{error}</div>}
 
-          <button type="submit" className="btn btn-primary" disabled={busy} style={{ marginTop: 4, padding: '11px 14px' }}>
-            {mode === 'register' ? (
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={busy}
+            style={{ marginTop: 4, padding: '11px 14px' }}
+          >
+            {busy ? (
+              'Please wait...'
+            ) : mode === 'register' ? (
               <>
                 <UserPlus size={16} /> Register &amp; Continue
               </>

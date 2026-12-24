@@ -1,9 +1,9 @@
-const CACHE_NAME = 'habits-2026-v1';
+const CACHE_NAME = 'habits-2026-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['/', '/index.html', '/manifest.webmanifest', '/icon.svg']))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './index.html', './manifest.webmanifest', './app-icon.jpg']))
   );
 });
 

@@ -67,6 +67,13 @@ export function hasAnyRegisteredUser(): boolean {
   return Object.keys(loadUsers()).length > 0;
 }
 
+export function listRegisteredUsers(): Array<{ username: string; createdAt: number }> {
+  const users = loadUsers();
+  return Object.values(users)
+    .map((u) => ({ username: u.username, createdAt: u.createdAt }))
+    .sort((a, b) => a.createdAt - b.createdAt);
+}
+
 function migrateLegacyDataIfFirstUser(prefix: string): void {
   const keys = ['h26', 'h26_days', 'h26_day_notes', 'h26_habits'];
   for (const k of keys) {

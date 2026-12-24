@@ -358,6 +358,9 @@ th.cur {
 
 th.week-header {
   cursor: pointer;
+  min-width: 50px;
+  padding: 0 4px;
+  font-size: 12px;
   transition: background-color 0.15s ease;
 }
 
@@ -374,10 +377,10 @@ th:first-child {
   z-index: 2;
   border-right: 1px solid var(--line);
   font-weight: 600;
-  width: 158px;
-  min-width: 158px;
-  max-width: 158px;
-  padding: 0 10px;
+  width: 142px;
+  min-width: 142px;
+  max-width: 142px;
+  padding: 0 8px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -399,8 +402,9 @@ td small {
 }
 
 td.cell-btn {
-  min-width: 62px;
+  min-width: 50px;
   height: 48px;
+  padding: 0 4px;
   cursor: pointer;
   transition: filter 0.12s ease;
 }

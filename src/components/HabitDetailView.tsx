@@ -110,6 +110,7 @@ export function HabitDetailView({
   const [historyMode, setHistoryMode] = useState<'week' | 'month' | 'quarter' | 'year'>('week');
   const [calEdit, setCalEdit] = useState(false);
   const [calZoom, setCalZoom] = useState(false);
+  const [calWeeksCount, setCalWeeksCount] = useState(56);
   const calScrollRef = useRef<HTMLDivElement>(null);
   const freqScrollRef = useRef<HTMLDivElement>(null);
   const historyScrollRef = useRef<HTMLDivElement>(null);
@@ -125,6 +126,19 @@ export function HabitDetailView({
       freqScrollRef.current.scrollLeft = freqScrollRef.current.scrollWidth;
     }
   }, [calZoom]);
+
+  const handleCalScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollLeft <= 60) {
+      const prevWidth = el.scrollWidth;
+      setCalWeeksCount((c) => c + 26);
+      requestAnimationFrame(() => {
+        if (calScrollRef.current) {
+          calScrollRef.current.scrollLeft += calScrollRef.current.scrollWidth - prevWidth;
+        }
+      });
+    }
+  };
 
   useEffect(() => {
     if (historyScrollRef.current) {
@@ -375,8 +389,7 @@ export function HabitDetailView({
 
   const maxHistoryVal = Math.max(1, ...historyBars.map((b) => b.value));
 
-  // 4. Calendar grid (last 26 weeks, including previous year, 7 rows Sun..Sat)
-  const calWeeksCount = 26;
+  // 4. Calendar grid (unlimited past weeks, 7 rows Sun..Sat)
   const calWeeks = Array.from(
     { length: calWeeksCount },
     (_, i) => curWeek - (calWeeksCount - 1 - i)
@@ -386,14 +399,17 @@ export function HabitDetailView({
   const bestStreaks = computeBestStreaks(habit, dayStore);
   const maxStreak = Math.max(1, ...bestStreaks.map((s) => s.length));
 
-  // 6. Frequency bubble matrix (7 days x 12 months, current month on the right)
-  const freqMonths = Array.from({ length: 12 }, (_, i) => {
-    const dt = new Date(curYear, curMonth - (11 - i), 1);
+  // 6. Frequency bubble matrix (7 days x 24 months, current month on the right)
+  const freqMonths = Array.from({ length: 24 }, (_, i) => {
+    const dt = new Date(curYear, curMonth - (23 - i), 1);
     return {
       year: dt.getFullYear(),
       month: dt.getMonth(),
       key: `${dt.getFullYear()}-${dt.getMonth()}`,
-      label: MONTHS[dt.getMonth()],
+      label:
+        dt.getMonth() === 0 || dt.getFullYear() !== curYear
+          ? `${MONTHS[dt.getMonth()]} '${String(dt.getFullYear()).slice(-2)}`
+          : MONTHS[dt.getMonth()],
     };
   });
 
@@ -667,8 +683,25 @@ export function HabitDetailView({
             </button>
           </div>
         </div>
-        <div className="cal-scroll" ref={calScrollRef}>
+        <div className="cal-scroll" ref={calScrollRef} onScroll={handleCalScroll}>
           <div className={`cal-grid ${calZoom ? 'zoomed' : ''}`}>
+            <div className="cal-row cal-months-row">
+              {calWeeks.map((w, idx) => {
+                const st = getWeekStart(w);
+                const prevSt = idx > 0 ? getWeekStart(calWeeks[idx - 1]) : null;
+                const isNewMonth = !prevSt || st.getMonth() !== prevSt.getMonth();
+                return (
+                  <span key={`m-${w}`} className="cal-month-lbl">
+                    {isNewMonth
+                      ? st.getFullYear() !== curYear && st.getMonth() === 0
+                        ? `Jan '${String(st.getFullYear()).slice(-2)}`
+                        : MONTHS[st.getMonth()]
+                      : ''}
+                  </span>
+                );
+              })}
+              <span className="cal-day-lbl" />
+            </div>
             {DAY_NAMES.map((dayName, dayIdx) => (
               <div key={dayName} className="cal-row">
                 {calWeeks.map((w) => {

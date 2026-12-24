@@ -1475,6 +1475,20 @@ tr.dragging-row td {
   gap: 4px;
 }
 
+.cal-month-lbl {
+  width: 26px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.cal-grid.zoomed .cal-month-lbl {
+  width: 36px;
+  font-size: 11px;
+}
+
 .cal-cell {
   width: 26px;
   height: 26px;

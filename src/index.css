@@ -1239,10 +1239,16 @@ input[type='number'] {
 /* Clickable habits + Habit Detail View */
 .clickable-habit {
   cursor: pointer;
+  user-select: none;
 }
 
 .clickable-habit:hover {
   color: var(--acc);
+}
+
+tr.dragging-row td {
+  background: var(--acc-soft) !important;
+  opacity: 0.9;
 }
 
 .detail-view {

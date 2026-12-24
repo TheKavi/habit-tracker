@@ -15,6 +15,7 @@ interface DayViewProps {
   onSetDayValue: (dateKey: string, habitId: string, value: number | undefined) => void;
   onSetDayNote: (dateKey: string, habitId: string, note: string) => void;
   onSelectHabit: (habitId: string) => void;
+  onReorderHabits: (nextHabits: Habit[]) => void;
 }
 
 function ProgressRing({ ratio, color }: { ratio: number; color: string }) {
@@ -51,13 +52,22 @@ export function DayView({
   onSetDayValue,
   onSetDayNote,
   onSelectHabit,
+  onReorderHabits,
 }: DayViewProps) {
   const [dayCount, setDayCount] = useState(60);
   const [popup, setPopup] = useState<{ habitId: string; dateKey: string } | null>(null);
   const [numDraft, setNumDraft] = useState('');
+  const [draggingId, setDraggingId] = useState<string | null>(null);
 
   const pressTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
+
+  const dragTimerRef = useRef<number | null>(null);
+  const dragActiveRef = useRef(false);
+  const dragStartYRef = useRef(0);
+  const dragIndexRef = useRef(-1);
+  const habitsRef = useRef(habits);
+  habitsRef.current = habits;
 
   useEffect(() => {
     if (!popup) return;
@@ -99,6 +109,71 @@ export function DayView({
     if (pressTimerRef.current !== null) {
       window.clearTimeout(pressTimerRef.current);
       pressTimerRef.current = null;
+    }
+  };
+
+  const clearDrag = () => {
+    if (dragTimerRef.current !== null) {
+      window.clearTimeout(dragTimerRef.current);
+      dragTimerRef.current = null;
+    }
+  };
+
+  const handleHabitPointerDown = (
+    e: React.PointerEvent<HTMLTableCellElement>,
+    habit: Habit,
+    idx: number
+  ) => {
+    clearDrag();
+    dragActiveRef.current = false;
+    dragStartYRef.current = e.clientY;
+    dragIndexRef.current = idx;
+    const target = e.currentTarget;
+    const pointerId = e.pointerId;
+
+    dragTimerRef.current = window.setTimeout(() => {
+      dragActiveRef.current = true;
+      setDraggingId(habit.id);
+      try {
+        target.setPointerCapture(pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable
+      }
+    }, 240);
+  };
+
+  const handleHabitPointerMove = (e: React.PointerEvent<HTMLTableCellElement>) => {
+    if (!dragActiveRef.current) {
+      if (Math.abs(e.clientY - dragStartYRef.current) > 8) {
+        clearDrag();
+      }
+      return;
+    }
+
+    const rowHeight = 48;
+    const deltaRows = Math.round((e.clientY - dragStartYRef.current) / rowHeight);
+    if (deltaRows === 0) return;
+
+    const currentList = habitsRef.current;
+    const fromIdx = dragIndexRef.current;
+    const toIdx = Math.max(0, Math.min(currentList.length - 1, fromIdx + deltaRows));
+    if (toIdx === fromIdx) return;
+
+    const next = [...currentList];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    dragIndexRef.current = toIdx;
+    dragStartYRef.current += (toIdx - fromIdx) * rowHeight;
+    onReorderHabits(next);
+  };
+
+  const handleHabitPointerUp = () => {
+    clearDrag();
+    if (dragActiveRef.current) {
+      setDraggingId(null);
+      window.setTimeout(() => {
+        dragActiveRef.current = false;
+      }, 50);
     }
   };
 
@@ -209,7 +284,7 @@ export function DayView({
             </tr>
           </thead>
           <tbody>
-            {habits.map((habit) => {
+            {habits.map((habit, idx) => {
               const weekVal = curWeekRecord[habit.id];
               const ratio =
                 weekVal === undefined
@@ -221,11 +296,19 @@ export function DayView({
                   : weekVal / habit.goal;
 
               return (
-                <tr key={habit.id}>
+                <tr key={habit.id} className={draggingId === habit.id ? 'dragging-row' : ''}>
                   <td
-                    title={`View ${habit.name} details`}
+                    title={`Tap for ${habit.name} details · Hold & drag to reorder`}
                     className="clickable-habit"
-                    onClick={() => onSelectHabit(habit.id)}
+                    style={{ touchAction: draggingId === habit.id ? 'none' : 'pan-y' }}
+                    onPointerDown={(e) => handleHabitPointerDown(e, habit, idx)}
+                    onPointerMove={handleHabitPointerMove}
+                    onPointerUp={handleHabitPointerUp}
+                    onPointerCancel={handleHabitPointerUp}
+                    onClick={() => {
+                      if (dragActiveRef.current) return;
+                      onSelectHabit(habit.id);
+                    }}
                   >
                     <div className="loop-habit-cell">
                       <ProgressRing ratio={ratio} color={habit.color} />

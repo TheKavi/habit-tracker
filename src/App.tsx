@@ -332,6 +332,7 @@ export function App() {
                 onSetDayValue={handleSetDayValue}
                 onSetDayNote={handleSetDayNote}
                 onSelectHabit={(id) => setSelectedHabitId(id)}
+                onReorderHabits={handleReorderHabits}
               />
             )}
             {tab === 'grid' && (
@@ -352,11 +353,9 @@ export function App() {
             {tab === 'data' && (
               <DataView
                 username={currentUser.username}
-                habits={habits}
                 theme={theme}
                 onToggleTheme={toggleTheme}
                 onOpenAddHabit={() => setAddHabitOpen(true)}
-                onReorderHabits={handleReorderHabits}
                 onLogout={() => {
                   supabaseLogout().catch(() => {});
                   setCurrentUser(null);

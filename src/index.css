@@ -1403,7 +1403,7 @@ tr.dragging-row td {
 .history-bars {
   display: flex;
   align-items: flex-end;
-  gap: 6px;
+  gap: 4px;
   height: 150px;
   overflow-x: auto;
   padding-top: 16px;
@@ -1413,7 +1413,7 @@ tr.dragging-row td {
 
 .hbar-col {
   flex: 1;
-  min-width: 24px;
+  min-width: 20px;
   height: 100%;
   display: flex;
   flex-direction: column;

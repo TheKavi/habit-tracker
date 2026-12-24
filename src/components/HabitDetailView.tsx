@@ -112,6 +112,7 @@ export function HabitDetailView({
   const [calZoom, setCalZoom] = useState(false);
   const calScrollRef = useRef<HTMLDivElement>(null);
   const freqScrollRef = useRef<HTMLDivElement>(null);
+  const historyScrollRef = useRef<HTMLDivElement>(null);
   const curWeek = getCurrentWeekIndex();
   const today = getTodayDate();
   const todayKey = toDateKey(today);
@@ -124,6 +125,12 @@ export function HabitDetailView({
       freqScrollRef.current.scrollLeft = freqScrollRef.current.scrollWidth;
     }
   }, [calZoom]);
+
+  useEffect(() => {
+    if (historyScrollRef.current) {
+      historyScrollRef.current.scrollLeft = historyScrollRef.current.scrollWidth;
+    }
+  }, [historyMode]);
 
   // 1. Overview stats
   let totalDone = 0;
@@ -621,7 +628,7 @@ export function HabitDetailView({
             ))}
           </div>
         </div>
-        <div className="history-bars">
+        <div className="history-bars" ref={historyScrollRef}>
           {historyBars.map((bar, idx) => {
             const hPct = Math.round((bar.value / maxHistoryVal) * 100);
             return (

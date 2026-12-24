@@ -76,6 +76,7 @@ export function App() {
   const [addHabitOpen, setAddHabitOpen] = useState(false);
   const [selectedHabitId, setSelectedHabitId] = useState<string | null>(null);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
+  const [syncStatus, setSyncStatus] = useState<string>('Connected');
 
   const cloudReadyRef = useRef(false);
 
@@ -102,10 +103,11 @@ export function App() {
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
       if (session?.user) {
-        setCurrentUser({
-          userId: session.user.id,
-          username: extractDisplayUsername(session.user),
-        });
+        const uid = session.user.id;
+        const uname = extractDisplayUsername(session.user);
+        setCurrentUser((prev) =>
+          prev && prev.userId === uid ? prev : { userId: uid, username: uname }
+        );
       } else {
         setCurrentUser(null);
       }
@@ -138,48 +140,69 @@ export function App() {
     setTab('day');
 
     let active = true;
-    fetchCloudHabits(currentUser.userId).then((cloud) => {
-      if (!active) return;
-      if (cloud) {
-        const nextHabits = cloud.habits.length > 0 ? cloud.habits : DEFAULT_HABITS;
-        setHabits(nextHabits);
-        setStore(cloud.week_store);
-        setDayStore(cloud.day_store);
-        setDayNotes(cloud.day_notes);
-        saveHabits(nextHabits, prefix);
-        saveHabitStore(cloud.week_store, prefix);
-        saveDayStore(cloud.day_store, prefix);
-        saveDayNotes(cloud.day_notes, prefix);
-      } else {
-        // First time on cloud: seed cloud with local/legacy data if present
-        const legacyHabits = loadHabits('');
-        const legacyStore = loadHabitStore('');
-        const legacyDays = loadDayStore('');
-        const legacyNotes = loadDayNotes('');
-        const hasLegacy =
-          Object.keys(legacyDays).length > 0 || Object.keys(legacyStore).length > 0;
+    const pullFromCloud = () => {
+      fetchCloudHabits(currentUser.userId).then(({ data: cloud, error }) => {
+        if (!active) return;
+        if (error) {
+          setSyncStatus(`Sync error: ${error}`);
+          return;
+        }
+        if (cloud) {
+          const nextHabits = cloud.habits.length > 0 ? cloud.habits : DEFAULT_HABITS;
+          setHabits(nextHabits);
+          setStore(cloud.week_store);
+          setDayStore(cloud.day_store);
+          setDayNotes(cloud.day_notes);
+          saveHabits(nextHabits, prefix);
+          saveHabitStore(cloud.week_store, prefix);
+          saveDayStore(cloud.day_store, prefix);
+          saveDayNotes(cloud.day_notes, prefix);
+          setSyncStatus(`Synced at ${new Date().toLocaleTimeString()}`);
+        } else if (!cloudReadyRef.current) {
+          const legacyHabits = loadHabits('');
+          const legacyStore = loadHabitStore('');
+          const legacyDays = loadDayStore('');
+          const legacyNotes = loadDayNotes('');
+          const hasLegacy =
+            Object.keys(legacyDays).length > 0 || Object.keys(legacyStore).length > 0;
 
-        const seedHabits = hasLegacy ? legacyHabits : localHabits;
-        const seedStore = hasLegacy ? legacyStore : localStore;
-        const seedDays = hasLegacy ? legacyDays : localDays;
-        const seedNotes = hasLegacy ? legacyNotes : localNotes;
+          const seedHabits = hasLegacy ? legacyHabits : localHabits;
+          const seedStore = hasLegacy ? legacyStore : localStore;
+          const seedDays = hasLegacy ? legacyDays : localDays;
+          const seedNotes = hasLegacy ? legacyNotes : localNotes;
 
-        setHabits(seedHabits);
-        setStore(seedStore);
-        setDayStore(seedDays);
-        setDayNotes(seedNotes);
-        upsertCloudHabits(currentUser.userId, currentUser.username, {
-          habits: seedHabits,
-          week_store: seedStore,
-          day_store: seedDays,
-          day_notes: seedNotes,
-        }).catch(() => {});
+          setHabits(seedHabits);
+          setStore(seedStore);
+          setDayStore(seedDays);
+          setDayNotes(seedNotes);
+          upsertCloudHabits(currentUser.userId, currentUser.username, {
+            habits: seedHabits,
+            week_store: seedStore,
+            day_store: seedDays,
+            day_notes: seedNotes,
+          }).then((err) => {
+            if (err) setSyncStatus(`Sync error: ${err}`);
+            else setSyncStatus(`Synced at ${new Date().toLocaleTimeString()}`);
+          });
+        }
+        cloudReadyRef.current = true;
+      });
+    };
+
+    pullFromCloud();
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        pullFromCloud();
       }
-      cloudReadyRef.current = true;
-    });
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
 
     return () => {
       active = false;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
   }, [currentUser]);
 
@@ -195,7 +218,12 @@ export function App() {
       week_store: nextStore,
       day_store: nextDays,
       day_notes: nextNotes,
-    }).catch(() => {});
+    })
+      .then((err) => {
+        if (err) setSyncStatus(`Sync error: ${err}`);
+        else setSyncStatus(`Synced at ${new Date().toLocaleTimeString()}`);
+      })
+      .catch(() => setSyncStatus('Offline (saved locally)'));
   };
 
   const toggleTheme = () => {
@@ -353,6 +381,7 @@ export function App() {
             {tab === 'data' && (
               <DataView
                 username={currentUser.username}
+                syncStatus={syncStatus}
                 theme={theme}
                 onToggleTheme={toggleTheme}
                 onOpenAddHabit={() => setAddHabitOpen(true)}

@@ -108,19 +108,25 @@ export async function supabaseLogout(): Promise<void> {
   await supabase.auth.signOut();
 }
 
-export async function fetchCloudHabits(userId: string): Promise<CloudHabitData | null> {
+export async function fetchCloudHabits(
+  userId: string
+): Promise<{ data: CloudHabitData | null; error: string | null }> {
   const { data, error } = await supabase
     .from('user_habits')
     .select('habits, week_store, day_store, day_notes')
     .eq('user_id', userId)
     .maybeSingle();
 
-  if (error || !data) return null;
+  if (error) return { data: null, error: error.message };
+  if (!data) return { data: null, error: null };
   return {
-    habits: Array.isArray(data.habits) ? (data.habits as Habit[]) : [],
-    week_store: (data.week_store as HabitStore) || {},
-    day_store: (data.day_store as DayStore) || {},
-    day_notes: (data.day_notes as DayNotesStore) || {},
+    data: {
+      habits: Array.isArray(data.habits) ? (data.habits as Habit[]) : [],
+      week_store: (data.week_store as HabitStore) || {},
+      day_store: (data.day_store as DayStore) || {},
+      day_notes: (data.day_notes as DayNotesStore) || {},
+    },
+    error: null,
   };
 }
 
@@ -128,8 +134,8 @@ export async function upsertCloudHabits(
   userId: string,
   username: string,
   payload: CloudHabitData
-): Promise<void> {
-  await supabase.from('user_habits').upsert(
+): Promise<string | null> {
+  const { error } = await supabase.from('user_habits').upsert(
     {
       user_id: userId,
       username,
@@ -141,4 +147,5 @@ export async function upsertCloudHabits(
     },
     { onConflict: 'user_id' }
   );
+  return error ? error.message : null;
 }

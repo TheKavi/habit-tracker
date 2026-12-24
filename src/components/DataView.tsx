@@ -3,6 +3,7 @@ import { ThemePreference } from '../utils/storage';
 
 interface DataViewProps {
   username: string;
+  syncStatus: string;
   theme: ThemePreference;
   onToggleTheme: () => void;
   onOpenAddHabit: () => void;
@@ -11,6 +12,7 @@ interface DataViewProps {
 
 export function DataView({
   username,
+  syncStatus,
   theme,
   onToggleTheme,
   onOpenAddHabit,
@@ -32,8 +34,8 @@ export function DataView({
             <User size={20} style={{ color: 'var(--acc)' }} />
             <div>
               <div style={{ fontWeight: 800, fontSize: 16 }}>{username}</div>
-              <div style={{ fontSize: 12, color: 'var(--dim)' }}>
-                Signed in · cloud sync active via Supabase
+              <div style={{ fontSize: 12, color: syncStatus.startsWith('Sync error') ? 'var(--bad-ink)' : 'var(--dim)' }}>
+                Supabase · {syncStatus}
               </div>
             </div>
           </div>

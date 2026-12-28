@@ -28,6 +28,26 @@ const COLOR_SWATCHES = [
 ];
 
 const UNIT_SUGGESTIONS = ['Time', 'HH:MM:SS', 'hrs', 'mins', 'reps', 'pages'];
+const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
+const DAY_SHORT_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+function parseReminderDays(str?: string): number[] {
+  if (!str || str === 'Daily' || str === 'Any day of the week') {
+    return [0, 1, 2, 3, 4, 5, 6];
+  }
+  if (str.startsWith('Weekdays')) return [1, 2, 3, 4, 5];
+  if (str.startsWith('Weekends')) return [0, 6];
+  const matched: number[] = [];
+  DAY_SHORT_NAMES.forEach((name, idx) => {
+    if (str.includes(name)) matched.push(idx);
+  });
+  return matched.length > 0 ? matched : [0, 1, 2, 3, 4, 5, 6];
+}
+
+function formatReminderDays(days: number[]): string {
+  if (days.length === 7 || days.length === 0) return 'Daily';
+  return days.map((d) => DAY_SHORT_NAMES[d]).join(', ');
+}
 
 export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) {
   const [name, setName] = useState('');
@@ -39,7 +59,7 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
   const [targetPeriod, setTargetPeriod] = useState<TargetPeriod>('week');
   const [direction, setDirection] = useState<GoalDirection>('min');
   const [reminderTime, setReminderTime] = useState('');
-  const [reminderDays, setReminderDays] = useState('Any day of the week');
+  const [selectedDays, setSelectedDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
   const [notes, setNotes] = useState('');
   const [okThreshold, setOkThreshold] = useState('');
   const [midThreshold, setMidThreshold] = useState('');
@@ -61,7 +81,7 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
     setTargetPeriod(habit.targetPeriod || (habit.kind === 'sc' ? 'day' : 'week'));
     setDirection(habit.direction || (habit.kind === 'yt' || habit.kind === 'sc' ? 'max' : 'min'));
     setReminderTime(habit.reminderTime || '');
-    setReminderDays(habit.reminderDays || 'Any day of the week');
+    setSelectedDays(parseReminderDays(habit.reminderDays));
     setNotes(habit.notes || '');
     setOkThreshold(String(habit.okThreshold ?? habit.goal));
     setMidThreshold(String(habit.midThreshold ?? getDefaultMidThreshold(habit)));
@@ -120,7 +140,7 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
       targetPeriod: isMeasurable ? targetPeriod : undefined,
       question: isMeasurable ? undefined : question.trim() || undefined,
       reminderTime: reminderTime.trim() || undefined,
-      reminderDays: reminderTime.trim() ? reminderDays : undefined,
+      reminderDays: reminderTime.trim() ? formatReminderDays(selectedDays) : undefined,
       notes: notes.trim() || undefined,
       okThreshold: Number.isNaN(parsedOk) ? undefined : parsedOk,
       midThreshold: Number.isNaN(parsedMid) ? undefined : parsedMid,
@@ -298,44 +318,74 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
             </>
           )}
 
-          <div className="measurable-row">
-            <label className="field">
-              <span>Reminder</span>
-              <input
-                type="time"
-                value={reminderTime}
-                onChange={(e) => setReminderTime(e.target.value)}
+          <label className="field">
+            <span>Reminder</span>
+            <input
+              type="time"
+              value={reminderTime}
+              onChange={(e) => setReminderTime(e.target.value)}
+              style={{
+                height: 40,
+                padding: '0 10px',
+                border: '1px solid var(--line)',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--bg)',
+                color: 'var(--ink)',
+                font: 'inherit',
+              }}
+            />
+          </label>
+
+          <div className="field">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--dim)', textTransform: 'uppercase' }}>
+                {selectedDays.length === 7 ? 'Daily' : formatReminderDays(selectedDays)}
+              </span>
+              <label
                 style={{
-                  height: 40,
-                  padding: '0 10px',
-                  border: '1px solid var(--line)',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--bg)',
-                  color: 'var(--ink)',
-                  font: 'inherit',
-                }}
-              />
-            </label>
-            <label className="field">
-              <span>Days</span>
-              <select
-                value={reminderDays}
-                onChange={(e) => setReminderDays(e.target.value)}
-                style={{
-                  height: 40,
-                  padding: '0 10px',
-                  border: '1px solid var(--line)',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--bg)',
-                  color: 'var(--ink)',
-                  font: 'inherit',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
                 }}
               >
-                <option value="Any day of the week">Any day of the week</option>
-                <option value="Weekdays (Mon–Fri)">Weekdays (Mon–Fri)</option>
-                <option value="Weekends (Sat–Sun)">Weekends (Sat–Sun)</option>
-              </select>
-            </label>
+                <input
+                  type="checkbox"
+                  checked={selectedDays.length === 7}
+                  onChange={(e) => {
+                    setSelectedDays(e.target.checked ? [0, 1, 2, 3, 4, 5, 6] : []);
+                  }}
+                  style={{ width: 16, height: 16, accentColor: 'var(--acc)' }}
+                />
+                Daily
+              </label>
+            </div>
+            <div className="goal-days-row" style={{ marginTop: 4 }}>
+              {DAY_LETTERS.map((letter, idx) => {
+                const active = selectedDays.includes(idx);
+                return (
+                  <button
+                    key={`${letter}-${idx}`}
+                    type="button"
+                    className={`preset-btn ${active ? 'active' : ''}`}
+                    style={{ height: 38, fontSize: 14 }}
+                    onClick={() => {
+                      setSelectedDays((prev) =>
+                        prev.includes(idx)
+                          ? prev.filter((d) => d !== idx)
+                          : [...prev, idx].sort((a, b) => a - b)
+                      );
+                    }}
+                    aria-pressed={active}
+                    aria-label={DAY_SHORT_NAMES[idx]}
+                  >
+                    {letter}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="field">

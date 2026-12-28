@@ -183,30 +183,27 @@ export function DayView({
       );
     }
 
-    if (isNumericHabit(habit)) {
+    if (isNumericHabit(habit) || habit.kind === 'sc') {
       if (val === undefined) {
         return <X size={15} strokeWidth={2.5} className="loop-cross" />;
       }
-      const onTrack = isMaxHabit(habit) ? val <= habit.goal / 7 : val >= habit.goal / 7;
+      const dailyTarget =
+        habit.targetPeriod === 'day' && habit.targetValue !== undefined
+          ? habit.targetValue
+          : habit.kind === 'sc'
+          ? habit.targetValue ?? 0
+          : habit.goal / 7;
+      const isMax =
+        habit.kind === 'sc'
+          ? habit.direction
+            ? habit.direction === 'max'
+            : true
+          : isMaxHabit(habit);
+      const onTrack = isMax ? val <= dailyTarget : val >= dailyTarget;
       return (
         <span className="loop-num" style={{ color: onTrack ? habit.color : 'var(--dim)' }}>
           <b>{formatNumber(val)}</b>
-          <small>{habit.unit || 'hrs'}</small>
-        </span>
-      );
-    }
-
-    if (habit.kind === 'sc') {
-      if (val === undefined) {
-        return <X size={15} strokeWidth={2.5} className="loop-cross" />;
-      }
-      return (
-        <span
-          className="loop-num"
-          style={{ color: val === 0 ? habit.color : 'var(--bad-ink)' }}
-        >
-          <b>{val}</b>
-          <small>{habit.unit || 'Time'}</small>
+          <small>{habit.unit || (habit.kind === 'sc' ? 'Time' : 'hrs')}</small>
         </span>
       );
     }
@@ -369,7 +366,7 @@ export function DayView({
                   className="mini-bar-btn"
                   onClick={() => setPopup(null)}
                 >
-                  CANCEL
+                  SKIP
                 </button>
               </div>
             ) : (

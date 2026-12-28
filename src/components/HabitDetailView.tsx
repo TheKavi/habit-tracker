@@ -579,24 +579,7 @@ export function HabitDetailView({
       {/* Score Line Chart */}
       <div className="detail-card">
         <div className="detail-card-head">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <h3 style={{ color: habit.color, margin: 0 }}>Score</h3>
-            {highlightedPt && (
-              <span
-                style={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  padding: '2px 8px',
-                  borderRadius: 999,
-                  background: 'var(--card-alt)',
-                  border: '1px solid var(--line)',
-                  color: habit.color,
-                }}
-              >
-                {highlightedPt.label} · {highlightedPt.pct}%
-              </span>
-            )}
-          </div>
+          <h3 style={{ color: habit.color }}>Score</h3>
           <div className="seg-toggle">
             {(['day', 'week', 'month', 'quarter', 'year'] as const).map((m) => (
               <button
@@ -939,7 +922,7 @@ export function HabitDetailView({
                 className="mini-bar-btn"
                 onClick={() => setCalPopupKey(null)}
               >
-                CANCEL
+                SKIP
               </button>
             </div>
           </div>

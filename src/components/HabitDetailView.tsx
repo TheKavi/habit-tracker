@@ -814,12 +814,9 @@ export function HabitDetailView({
               <button
                 type="button"
                 className="mini-bar-btn"
-                onClick={() => {
-                  onSetDayValue(calPopupKey, habit.id, DAY_SKIP);
-                  setCalPopupKey(null);
-                }}
+                onClick={() => setCalPopupKey(null)}
               >
-                SKIP
+                CANCEL
               </button>
             </div>
           </div>

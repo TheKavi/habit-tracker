@@ -354,12 +354,9 @@ export function DayView({
                 <button
                   type="button"
                   className="mini-bar-btn"
-                  onClick={() => {
-                    onSetDayValue(popup.dateKey, popupHabit.id, DAY_SKIP);
-                    setPopup(null);
-                  }}
+                  onClick={() => setPopup(null)}
                 >
-                  SKIP
+                  CANCEL
                 </button>
               </div>
             ) : (

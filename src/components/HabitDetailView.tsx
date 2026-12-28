@@ -325,17 +325,20 @@ export function HabitDetailView({
         });
 
   // 3. History bars (Week / Month / Quarter / Year)
+  const getHistWeekVal = (w: number) =>
+    habit.kind === 'sc' ? habitStore[w]?.sct ?? 0 : habitStore[w]?.[habit.id] ?? 0;
+
   const historyBars =
     historyMode === 'week'
       ? scoreWeeks.map((w, idx) => ({
           label: getWeekLoopLabel(w, idx, scoreWeeks),
-          value: habitStore[w]?.[habit.id] ?? 0,
+          value: formatNumber(getHistWeekVal(w)),
         }))
       : historyMode === 'month'
       ? Array.from({ length: curMonth + 1 }, (_, mIdx) => {
           let sum = 0;
           WEEK_TO_MONTH.forEach((mapped, wIdx) => {
-            if (mapped === mIdx) sum += habitStore[wIdx]?.[habit.id] ?? 0;
+            if (mapped === mIdx) sum += getHistWeekVal(wIdx);
           });
           return { label: MONTHS[mIdx], value: formatNumber(sum) };
         })
@@ -346,7 +349,7 @@ export function HabitDetailView({
           for (let w = curWeek - 60; w <= curWeek; w++) {
             const st = getWeekStart(w);
             if (st.getFullYear() === year && Math.floor(st.getMonth() / 3) === q) {
-              sum += habitStore[w]?.[habit.id] ?? 0;
+              sum += getHistWeekVal(w);
             }
           }
           return { label, value: formatNumber(sum) };
@@ -356,7 +359,7 @@ export function HabitDetailView({
           for (let w = curWeek - 106; w <= curWeek; w++) {
             const st = getWeekStart(w);
             if (st.getFullYear() === yr) {
-              sum += habitStore[w]?.[habit.id] ?? 0;
+              sum += getHistWeekVal(w);
             }
           }
           return { label: String(yr), value: formatNumber(sum) };

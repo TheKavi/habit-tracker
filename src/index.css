@@ -418,6 +418,38 @@ td.cell-btn {
   min-width: 55px;
 }
 
+@media (max-width: 679px) {
+  .app-shell {
+    padding: 8px 10px calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  th,
+  td,
+  td.cell-btn,
+  .split-box {
+    height: 41px;
+  }
+
+  th {
+    height: 40px;
+  }
+
+  td:first-child,
+  th:first-child {
+    width: 126px;
+    min-width: 126px;
+    max-width: 126px;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+
+  td.cell-btn,
+  .months-grid th:not(:first-child),
+  .months-grid td.cell-btn {
+    min-width: 52px;
+  }
+}
+
 td.cell-btn:hover {
   filter: brightness(0.95);
 }

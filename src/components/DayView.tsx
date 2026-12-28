@@ -140,7 +140,7 @@ export function DayView({
       return;
     }
 
-    const rowHeight = 48;
+    const rowHeight = e.currentTarget.getBoundingClientRect().height || 41;
     const deltaRows = Math.round((e.clientY - dragStartYRef.current) / rowHeight);
     if (deltaRows === 0) return;
 

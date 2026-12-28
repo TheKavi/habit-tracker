@@ -37,7 +37,7 @@ export function AuthScreen({ onAuth }: AuthScreenProps) {
       <div className="auth-card">
         <div className="auth-head">
           <Lock size={26} style={{ color: 'var(--acc)' }} />
-          <h1>Habit Tracker</h1>
+          <h1>Habit Loop</h1>
           <p>
             {mode === 'register'
               ? 'Create your account once to sync your habits across devices.'

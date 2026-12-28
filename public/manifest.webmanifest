@@ -1,6 +1,6 @@
 {
-  "name": "Habit Tracker",
-  "short_name": "Habit Tracker",
+  "name": "Habit Loop",
+  "short_name": "Habit Loop",
   "description": "Daily, weekly, and monthly habit tracker with cloud sync and offline support.",
   "start_url": ".",
   "display": "standalone",

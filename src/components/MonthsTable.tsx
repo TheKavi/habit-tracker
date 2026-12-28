@@ -24,6 +24,7 @@ interface MonthsTableProps {
   store: HabitStore;
   dayStore: DayStore;
   onSelectHabit: (habitId: string) => void;
+  onOpenAddHabit?: () => void;
 }
 
 function countWeekDaysMetForMonth(habit: Habit, weekIdx: number, dayStore: DayStore): number {
@@ -50,7 +51,7 @@ function countWeekDaysMetForMonth(habit: Habit, weekIdx: number, dayStore: DaySt
   return met;
 }
 
-export function MonthsTable({ habits, store, dayStore, onSelectHabit }: MonthsTableProps) {
+export function MonthsTable({ habits, store, dayStore, onSelectHabit, onOpenAddHabit }: MonthsTableProps) {
   const [monthCount, setMonthCount] = useState(18);
   const today = getTodayDate();
   const curYear = today.getFullYear();
@@ -87,6 +88,16 @@ export function MonthsTable({ habits, store, dayStore, onSelectHabit }: MonthsTa
 
   return (
     <section aria-label="Monthly Totals">
+      {habits.length === 0 ? (
+        <div className="empty-state">
+          <p>No habits yet. Create your first habit to view monthly totals.</p>
+          {onOpenAddHabit && (
+            <button type="button" className="btn btn-primary" onClick={onOpenAddHabit}>
+              + Add New Habit
+            </button>
+          )}
+        </div>
+      ) : (
       <div className="table-scroll" onScroll={handleScroll}>
         <table>
           <thead>
@@ -159,16 +170,17 @@ export function MonthsTable({ habits, store, dayStore, onSelectHabit }: MonthsTa
                         className="cell-btn split-cell"
                         title={`${tlText} · ${brText}`}
                       >
-                        <div
-                          className="split-box"
-                          style={{
-                            background: `linear-gradient(to bottom right, ${tl.bg} 49%, var(--card) 49.5%, var(--card) 50.5%, ${br.bg} 51%)`,
-                          }}
-                        >
-                          <span className="split-tl" style={{ color: tl.ink }}>
+                        <div className="split-box">
+                          <span
+                            className="split-top"
+                            style={{ background: tl.bg, color: tl.ink }}
+                          >
                             {tlText}
                           </span>
-                          <span className="split-br" style={{ color: br.ink }}>
+                          <span
+                            className="split-bottom"
+                            style={{ background: br.bg, color: br.ink }}
+                          >
                             {brText}
                           </span>
                         </div>
@@ -200,6 +212,7 @@ export function MonthsTable({ habits, store, dayStore, onSelectHabit }: MonthsTa
           </tbody>
         </table>
       </div>
+      )}
     </section>
   );
 }

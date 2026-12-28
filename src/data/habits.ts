@@ -73,6 +73,7 @@ export function isNumericHabit(habit: Habit): boolean {
 }
 
 export function getDefaultMidThreshold(habit: Habit): number {
+  if (habit.kind === 'sc') return 3;
   if (habit.kind === 'yt') return 7;
   if (habit.kind === 'measurable') {
     return habit.direction === 'max'
@@ -94,12 +95,11 @@ export function getWeeklyStatus(habit: Habit, value: number | undefined): Status
 }
 
 export function getMonthlyStatus(habit: Habit, sum: number, weekCount: number): StatusTier {
-  const goal = habit.goal * weekCount;
-  if (habit.kind === 'yt') {
-    return sum <= goal ? 'ok' : sum <= 7 * weekCount ? 'mid' : 'bad';
+  const okT = (habit.okThreshold ?? habit.goal) * weekCount;
+  const midT = (habit.midThreshold ?? getDefaultMidThreshold(habit)) * weekCount;
+
+  if (isMaxHabit(habit)) {
+    return sum <= okT ? 'ok' : sum <= midT ? 'mid' : 'bad';
   }
-  if (habit.kind === 'measurable' && habit.direction === 'max') {
-    return sum <= goal ? 'ok' : sum <= goal * 1.25 ? 'mid' : 'bad';
-  }
-  return sum >= goal ? 'ok' : sum >= 0.7 * goal ? 'mid' : 'bad';
+  return sum >= okT ? 'ok' : sum >= midT ? 'mid' : 'bad';
 }

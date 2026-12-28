@@ -3,7 +3,6 @@ import { ArrowLeft, Bell, Calendar, Pencil, Target, Trash2, ZoomIn, ZoomOut } fr
 import {
   Habit,
   MONTHS,
-  WEEK_TO_MONTH,
   formatNumber,
   isMaxHabit,
   isNumericHabit,
@@ -12,6 +11,7 @@ import {
   DAY_NAMES,
   getCurrentWeekIndex,
   getTodayDate,
+  getWeekMonthYear,
   getWeekStart,
 } from '../utils/dates';
 import { DAY_SKIP, DayNotesStore, DayStore, toDateKey } from '../utils/dayStorage';
@@ -110,6 +110,7 @@ export function HabitDetailView({
   onDeleteHabit,
 }: HabitDetailViewProps) {
   const [scoreMode, setScoreMode] = useState<'day' | 'week' | 'month' | 'quarter' | 'year'>('week');
+  const [activeScoreIdx, setActiveScoreIdx] = useState<number | null>(null);
   const [historyMode, setHistoryMode] = useState<'day' | 'week' | 'month' | 'quarter' | 'year'>('week');
   const [calEdit, setCalEdit] = useState(false);
   const [calZoom, setCalZoom] = useState(false);
@@ -162,6 +163,15 @@ export function HabitDetailView({
     }
   }, [historyMode]);
 
+  useEffect(() => {
+    if (!calPopupKey) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCalPopupKey(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [calPopupKey]);
+
   const curMonth = today.getMonth();
   const curYear = today.getFullYear();
 
@@ -182,47 +192,40 @@ export function HabitDetailView({
       ? habitStore[curWeek]?.sct ?? 0
       : habitStore[curWeek]?.[habit.id] ?? 0;
 
-  let monthTargetVal = 0;
-  WEEK_TO_MONTH.forEach((m, wIdx) => {
-    if (m === curMonth && wIdx <= curWeek) {
-      monthTargetVal +=
-        habit.kind === 'sc'
-          ? habitStore[wIdx]?.sct ?? 0
-          : habitStore[wIdx]?.[habit.id] ?? 0;
-    }
-  });
-
   const curQuarter = Math.floor(curMonth / 3);
+  let monthTargetVal = 0;
+  let monthWeeksCount = 0;
   let quarterTargetVal = 0;
   let quarterWeeks = 0;
-  WEEK_TO_MONTH.forEach((m, wIdx) => {
-    if (Math.floor(m / 3) === curQuarter) {
-      quarterWeeks++;
-      if (wIdx <= curWeek) {
-        quarterTargetVal +=
-          habit.kind === 'sc'
-            ? habitStore[wIdx]?.sct ?? 0
-            : habitStore[wIdx]?.[habit.id] ?? 0;
-      }
-    }
-  });
-
   let yearTargetVal = 0;
-  for (let w = 0; w <= curWeek; w++) {
-    yearTargetVal +=
+  let yearWeeksCount = 0;
+
+  for (let wIdx = curWeek - 60; wIdx <= curWeek; wIdx++) {
+    const { month: wMonth, year: wYear } = getWeekMonthYear(wIdx);
+    if (wYear !== curYear) continue;
+    const wVal =
       habit.kind === 'sc'
-        ? habitStore[w]?.sct ?? 0
-        : habitStore[w]?.[habit.id] ?? 0;
+        ? habitStore[wIdx]?.sct ?? 0
+        : habitStore[wIdx]?.[habit.id] ?? 0;
+    yearWeeksCount++;
+    yearTargetVal += wVal;
+    if (wMonth === curMonth) {
+      monthWeeksCount++;
+      monthTargetVal += wVal;
+    }
+    if (Math.floor(wMonth / 3) === curQuarter) {
+      quarterWeeks++;
+      quarterTargetVal += wVal;
+    }
   }
 
   const dailyGoal = habit.kind === 'sc' ? 1 : habit.goal / 7;
-  const monthWeeksCount = WEEK_TO_MONTH.filter((m) => m === curMonth).length;
   const targetRows = [
     { label: 'Today', val: formatNumber(todayTargetVal), goal: formatNumber(dailyGoal) },
     { label: 'Week', val: formatNumber(weekTargetVal), goal: formatNumber(habit.goal) },
-    { label: 'Month', val: formatNumber(monthTargetVal), goal: formatNumber(habit.goal * monthWeeksCount) },
-    { label: 'Quarter', val: formatNumber(quarterTargetVal), goal: formatNumber(habit.goal * quarterWeeks) },
-    { label: 'Year', val: formatNumber(yearTargetVal), goal: formatNumber(habit.goal * 53) },
+    { label: 'Month', val: formatNumber(monthTargetVal), goal: formatNumber(habit.goal * Math.max(1, monthWeeksCount)) },
+    { label: 'Quarter', val: formatNumber(quarterTargetVal), goal: formatNumber(habit.goal * Math.max(1, quarterWeeks)) },
+    { label: 'Year', val: formatNumber(yearTargetVal), goal: formatNumber(habit.goal * Math.max(1, yearWeeksCount)) },
   ];
 
   // 2. Score trend (Week / Month / Quarter / Year)
@@ -278,12 +281,13 @@ export function HabitDetailView({
       ? Array.from({ length: curMonth + 1 }, (_, mIdx) => {
           let sum = 0;
           let wks = 0;
-          WEEK_TO_MONTH.forEach((mapped, wIdx) => {
-            if (mapped === mIdx && wIdx <= curWeek) {
+          for (let wIdx = curWeek - 60; wIdx <= curWeek; wIdx++) {
+            const { month: wMonth, year: wYear } = getWeekMonthYear(wIdx);
+            if (wYear === curYear && wMonth === mIdx) {
               wks++;
               sum += habitStore[wIdx]?.[habit.id] ?? 0;
             }
-          });
+          }
           const mGoal = habit.goal * Math.max(1, wks);
           const pct = isMaxHabit(habit)
             ? sum <= mGoal
@@ -364,9 +368,12 @@ export function HabitDetailView({
       : historyMode === 'month'
       ? Array.from({ length: curMonth + 1 }, (_, mIdx) => {
           let sum = 0;
-          WEEK_TO_MONTH.forEach((mapped, wIdx) => {
-            if (mapped === mIdx) sum += getHistWeekVal(wIdx);
-          });
+          for (let wIdx = curWeek - 60; wIdx <= curWeek; wIdx++) {
+            const { month: wMonth, year: wYear } = getWeekMonthYear(wIdx);
+            if (wYear === curYear && wMonth === mIdx) {
+              sum += getHistWeekVal(wIdx);
+            }
+          }
           return { label: MONTHS[mIdx], value: formatNumber(sum) };
         })
       : historyMode === 'quarter'
@@ -433,29 +440,78 @@ export function HabitDetailView({
 
   // SVG Score chart geometry
   const svgW = 560;
-  const svgH = 176;
-  const padX = 34;
-  const padTop = 16;
+  const svgH = 184;
+  const padX = 36;
+  const padTop = 18;
   const padBottom = 28;
   const chartW = svgW - padX * 2;
   const chartH = svgH - padTop - padBottom;
-  const polylinePoints = scorePoints
-    .map((pt, i) => {
-      const x =
-        scorePoints.length === 1
-          ? padX + chartW / 2
-          : padX + (i / (scorePoints.length - 1)) * chartW;
-      const y = padTop + chartH - (pt.pct / 100) * chartH;
-      return `${x},${y}`;
-    })
-    .join(' ');
+  const baseY = padTop + chartH;
+
+  const scoreCoords = scorePoints.map((pt, i) => ({
+    ...pt,
+    x:
+      scorePoints.length === 1
+        ? padX + chartW / 2
+        : padX + (i / (scorePoints.length - 1)) * chartW,
+    y: padTop + chartH - (pt.pct / 100) * chartH,
+  }));
+
+  const scoreLinePath = scoreCoords.reduce((acc, pt, i) => {
+    if (i === 0) return `M ${pt.x},${pt.y}`;
+    const prev = scoreCoords[i - 1];
+    const midX = (prev.x + pt.x) / 2;
+    return `${acc} C ${midX},${prev.y} ${midX},${pt.y} ${pt.x},${pt.y}`;
+  }, '');
+
+  const scoreAreaPath =
+    scoreCoords.length > 1
+      ? `${scoreLinePath} L ${scoreCoords[scoreCoords.length - 1].x},${baseY} L ${scoreCoords[0].x},${baseY} Z`
+      : '';
+
+  const highlightedIdx =
+    activeScoreIdx !== null && activeScoreIdx < scoreCoords.length
+      ? activeScoreIdx
+      : scoreCoords.length - 1;
+  const highlightedPt = scoreCoords[highlightedIdx];
+  const scoreGradId = `score-grad-${habit.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   return (
     <section className="detail-view" style={{ '--c': habit.color } as React.CSSProperties}>
       <div className="detail-header">
-        <button type="button" className="btn" onClick={onBack}>
-          <ArrowLeft size={16} /> Back
-        </button>
+        <div className="detail-header-top">
+          <button type="button" className="btn" onClick={onBack}>
+            <ArrowLeft size={16} /> Back
+          </button>
+
+          <div className="detail-header-actions">
+            <button
+              type="button"
+              className="btn btn-icon"
+              title="Edit habit"
+              aria-label="Edit habit"
+              onClick={onEditHabit}
+            >
+              <Pencil size={16} />
+            </button>
+            {onDeleteHabit && (
+              <button
+                type="button"
+                className="btn btn-icon btn-danger"
+                title="Delete habit"
+                aria-label="Delete habit"
+                onClick={() => {
+                  if (window.confirm(`Delete "${habit.name}"?`)) {
+                    onDeleteHabit(habit.id);
+                    onBack();
+                  }
+                }}
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
+          </div>
+        </div>
 
         <div className="detail-title">
           <span className="detail-emoji">{habit.emoji}</span>
@@ -487,33 +543,6 @@ export function HabitDetailView({
             )}
           </div>
         </div>
-
-        <button
-          type="button"
-          className="btn btn-icon"
-          title="Edit habit"
-          aria-label="Edit habit"
-          onClick={onEditHabit}
-        >
-          <Pencil size={16} />
-        </button>
-
-        {onDeleteHabit && habit.id.startsWith('custom_') && (
-          <button
-            type="button"
-            className="btn btn-icon btn-danger"
-            title="Delete custom habit"
-            aria-label="Delete custom habit"
-            onClick={() => {
-              if (window.confirm(`Delete "${habit.name}"?`)) {
-                onDeleteHabit(habit.id);
-                onBack();
-              }
-            }}
-          >
-            <Trash2 size={16} />
-          </button>
-        )}
       </div>
 
       {/* Target (for Measurable, YouTube, and Self Control habits) */}
@@ -550,14 +579,34 @@ export function HabitDetailView({
       {/* Score Line Chart */}
       <div className="detail-card">
         <div className="detail-card-head">
-          <h3 style={{ color: habit.color }}>Score</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h3 style={{ color: habit.color, margin: 0 }}>Score</h3>
+            {highlightedPt && (
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: 'var(--card-alt)',
+                  border: '1px solid var(--line)',
+                  color: habit.color,
+                }}
+              >
+                {highlightedPt.label} · {highlightedPt.pct}%
+              </span>
+            )}
+          </div>
           <div className="seg-toggle">
             {(['day', 'week', 'month', 'quarter', 'year'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 className={scoreMode === m ? 'active' : ''}
-                onClick={() => setScoreMode(m)}
+                onClick={() => {
+                  setScoreMode(m);
+                  setActiveScoreIdx(null);
+                }}
               >
                 {m[0].toUpperCase() + m.slice(1)}
               </button>
@@ -565,40 +614,98 @@ export function HabitDetailView({
           </div>
         </div>
         <div className="chart-wrap">
-          <svg viewBox={`0 0 ${svgW} ${svgH}`} className="score-svg" role="img" aria-label="Score trend">
+          <svg
+            viewBox={`0 0 ${svgW} ${svgH}`}
+            className="score-svg"
+            role="img"
+            aria-label="Score trend"
+            onMouseLeave={() => setActiveScoreIdx(null)}
+          >
+            <defs>
+              <linearGradient id={scoreGradId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={habit.color} stopOpacity="0.28" />
+                <stop offset="100%" stopColor={habit.color} stopOpacity="0.01" />
+              </linearGradient>
+            </defs>
             {[0, 25, 50, 75, 100].map((tick) => {
               const y = padTop + chartH - (tick / 100) * chartH;
               return (
                 <g key={tick}>
-                  <line x1={padX} y1={y} x2={svgW - padX} y2={y} stroke="var(--line)" strokeWidth="1" />
+                  <line
+                    x1={padX}
+                    y1={y}
+                    x2={svgW - padX}
+                    y2={y}
+                    stroke="var(--line)"
+                    strokeWidth="1"
+                    strokeDasharray={tick === 0 ? undefined : '3 4'}
+                  />
                   <text x={padX - 6} y={y + 4} textAnchor="end" fontSize="11" fill="var(--dim)">
                     {tick}%
                   </text>
                 </g>
               );
             })}
-            {scorePoints.length > 1 && (
-              <polyline
-                fill="none"
+            {highlightedPt && (
+              <line
+                x1={highlightedPt.x}
+                y1={padTop}
+                x2={highlightedPt.x}
+                y2={baseY}
                 stroke={habit.color}
-                strokeWidth="3"
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                points={polylinePoints}
+                strokeOpacity="0.3"
+                strokeWidth="1.5"
+                strokeDasharray="3 3"
               />
             )}
-            {scorePoints.map((pt, i) => {
-              const x =
-                scorePoints.length === 1
-                  ? padX + chartW / 2
-                  : padX + (i / (scorePoints.length - 1)) * chartW;
-              const y = padTop + chartH - (pt.pct / 100) * chartH;
-              const step = Math.max(1, Math.ceil(scorePoints.length / 6));
+            {scoreAreaPath && <path d={scoreAreaPath} fill={`url(#${scoreGradId})`} />}
+            {scoreCoords.length > 1 && (
+              <path
+                d={scoreLinePath}
+                fill="none"
+                stroke={habit.color}
+                strokeWidth="2.75"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            )}
+            {scoreCoords.map((pt, i) => {
+              const step = Math.max(1, Math.ceil(scoreCoords.length / 6));
+              const isHighlighted = i === highlightedIdx;
               return (
-                <g key={pt.key}>
-                  <circle cx={x} cy={y} r="4.5" fill={habit.color} stroke="var(--card)" strokeWidth="1.5" />
-                  {(i % step === 0 || i === scorePoints.length - 1) && (
-                    <text x={x} y={svgH - 6} textAnchor="middle" fontSize="11" fill="var(--dim)">
+                <g
+                  key={pt.key}
+                  style={{ cursor: 'pointer' }}
+                  onMouseEnter={() => setActiveScoreIdx(i)}
+                  onClick={() => setActiveScoreIdx(i)}
+                >
+                  <circle cx={pt.x} cy={pt.y} r="14" fill="transparent" />
+                  {isHighlighted && (
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r="8"
+                      fill={habit.color}
+                      fillOpacity="0.22"
+                    />
+                  )}
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={isHighlighted ? 5 : 3.5}
+                    fill={isHighlighted ? habit.color : 'var(--card)'}
+                    stroke={habit.color}
+                    strokeWidth={isHighlighted ? 2 : 2.25}
+                  />
+                  {(i % step === 0 || i === scoreCoords.length - 1) && (
+                    <text
+                      x={pt.x}
+                      y={svgH - 6}
+                      textAnchor="middle"
+                      fontSize="11"
+                      fontWeight={isHighlighted ? 700 : 500}
+                      fill={isHighlighted ? 'var(--ink)' : 'var(--dim)'}
+                    >
                       {pt.label}
                     </text>
                   )}
@@ -652,27 +759,16 @@ export function HabitDetailView({
       <div className="detail-card">
         <div className="detail-card-head">
           <h3 style={{ color: habit.color }}>Calendar</h3>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <button
-              type="button"
-              className="btn"
-              style={{ height: 32, padding: '0 10px', fontSize: 12 }}
-              onClick={loadEarlierCalWeeks}
-              title="Load 1 earlier year"
-            >
-              ‹ Earlier
-            </button>
-            <button
-              type="button"
-              className="btn btn-icon"
-              style={{ width: 32, height: 32, padding: 0 }}
-              onClick={() => setCalZoom((z) => !z)}
-              title={calZoom ? 'Zoom out calendar' : 'Zoom in calendar'}
-              aria-label={calZoom ? 'Zoom out calendar' : 'Zoom in calendar'}
-            >
-              {calZoom ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn btn-icon"
+            style={{ width: 32, height: 32, padding: 0 }}
+            onClick={() => setCalZoom((z) => !z)}
+            title={calZoom ? 'Zoom out calendar' : 'Zoom in calendar'}
+            aria-label={calZoom ? 'Zoom out calendar' : 'Zoom in calendar'}
+          >
+            {calZoom ? <ZoomOut size={15} /> : <ZoomIn size={15} />}
+          </button>
         </div>
         <div className="cal-scroll" ref={calScrollRef} onScroll={handleCalScroll}>
           <div className={`cal-grid ${calZoom ? 'zoomed' : ''}`}>

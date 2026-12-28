@@ -33,7 +33,11 @@ export function AddHabitModal({ open, onClose, onAddHabit }: AddHabitModalProps)
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        setStep('choose');
+        setError('');
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

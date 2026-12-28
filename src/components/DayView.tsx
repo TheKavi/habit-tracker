@@ -16,6 +16,7 @@ interface DayViewProps {
   onSetDayNote: (dateKey: string, habitId: string, note: string) => void;
   onSelectHabit: (habitId: string) => void;
   onReorderHabits: (nextHabits: Habit[]) => void;
+  onOpenAddHabit?: () => void;
 }
 
 export function DayView({
@@ -26,6 +27,7 @@ export function DayView({
   onSetDayNote,
   onSelectHabit,
   onReorderHabits,
+  onOpenAddHabit,
 }: DayViewProps) {
   const [dayCount, setDayCount] = useState(60);
   const [popup, setPopup] = useState<{ habitId: string; dateKey: string } | null>(null);
@@ -240,7 +242,17 @@ export function DayView({
 
   return (
     <section aria-label="Loop-style Daily Grid">
-      <div className="table-scroll loop-grid" onScroll={handleScroll}>
+      {habits.length === 0 ? (
+        <div className="empty-state">
+          <p>No habits yet. Create your first habit to start tracking daily progress.</p>
+          {onOpenAddHabit && (
+            <button type="button" className="btn btn-primary" onClick={onOpenAddHabit}>
+              + Add New Habit
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="table-scroll loop-grid" onScroll={handleScroll}>
         <table>
           <thead>
             <tr>
@@ -312,6 +324,7 @@ export function DayView({
           </tbody>
         </table>
       </div>
+      )}
 
       {popup && popupHabit && (
         <div

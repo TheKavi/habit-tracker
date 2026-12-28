@@ -80,6 +80,14 @@ export function App() {
 
   const cloudReadyRef = useRef(false);
   const historyPushedRef = useRef(false);
+  const habitsRef = useRef(habits);
+  const storeRef = useRef(store);
+  const dayStoreRef = useRef(dayStore);
+  const dayNotesRef = useRef(dayNotes);
+  habitsRef.current = habits;
+  storeRef.current = store;
+  dayStoreRef.current = dayStore;
+  dayNotesRef.current = dayNotes;
 
   // Handle Android / browser Back button for Detail view and modals
   useEffect(() => {
@@ -87,8 +95,11 @@ export function App() {
     if (hasOverlay && !historyPushedRef.current) {
       window.history.pushState({ habitLoopOverlay: true }, '');
       historyPushedRef.current = true;
-    } else if (!hasOverlay) {
+    } else if (!hasOverlay && historyPushedRef.current) {
       historyPushedRef.current = false;
+      if (window.history.state?.habitLoopOverlay) {
+        window.history.back();
+      }
     }
   }, [selectedHabitId, addHabitOpen, editingHabit]);
 
@@ -258,76 +269,72 @@ export function App() {
   };
 
   const handleSetDayValue = (dateKey: string, habitId: string, value: number | undefined) => {
-    setDayStore((prevDays) => {
-      const nextDays: DayStore = { ...prevDays };
-      const dayRec = { ...(nextDays[dateKey] || {}) };
-      if (value === undefined || Number.isNaN(value)) {
-        delete dayRec[habitId];
-      } else {
-        dayRec[habitId] = value;
-      }
-      nextDays[dateKey] = dayRec;
-      saveDayStore(nextDays, userPrefix);
+    const prevDays = dayStoreRef.current;
+    const nextDays: DayStore = { ...prevDays };
+    const dayRec = { ...(nextDays[dateKey] || {}) };
+    if (value === undefined || Number.isNaN(value)) {
+      delete dayRec[habitId];
+    } else {
+      dayRec[habitId] = value;
+    }
+    nextDays[dateKey] = dayRec;
+    dayStoreRef.current = nextDays;
+    setDayStore(nextDays);
+    saveDayStore(nextDays, userPrefix);
 
-      const weekIdx = getWeekIndexForDate(fromDateKey(dateKey));
-      setStore((prevStore) => {
-        const rolled = rollupWeekFromDays(weekIdx, nextDays, prevStore, habits);
-        saveHabitStore(rolled, userPrefix);
-        syncToCloud(habits, rolled, nextDays, dayNotes);
-        return rolled;
-      });
-
-      return nextDays;
-    });
+    const weekIdx = getWeekIndexForDate(fromDateKey(dateKey));
+    const rolled = rollupWeekFromDays(weekIdx, nextDays, storeRef.current, habitsRef.current);
+    storeRef.current = rolled;
+    setStore(rolled);
+    saveHabitStore(rolled, userPrefix);
+    syncToCloud(habitsRef.current, rolled, nextDays, dayNotesRef.current);
   };
 
   const handleSetDayNote = (dateKey: string, habitId: string, note: string) => {
-    setDayNotes((prev) => {
-      const next: DayNotesStore = { ...prev };
-      const rec = { ...(next[dateKey] || {}) };
-      if (!note.trim()) {
-        delete rec[habitId];
-      } else {
-        rec[habitId] = note;
-      }
-      next[dateKey] = rec;
-      saveDayNotes(next, userPrefix);
-      syncToCloud(habits, store, dayStore, next);
-      return next;
-    });
+    const next: DayNotesStore = { ...dayNotesRef.current };
+    const rec = { ...(next[dateKey] || {}) };
+    if (!note.trim()) {
+      delete rec[habitId];
+    } else {
+      rec[habitId] = note;
+    }
+    next[dateKey] = rec;
+    dayNotesRef.current = next;
+    setDayNotes(next);
+    saveDayNotes(next, userPrefix);
+    syncToCloud(habitsRef.current, storeRef.current, dayStoreRef.current, next);
   };
 
   const handleAddHabit = (newHabit: Habit) => {
-    setHabits((prev) => {
-      const next = [...prev, newHabit];
-      saveHabits(next, userPrefix);
-      syncToCloud(next, store, dayStore, dayNotes);
-      return next;
-    });
+    const next = [...habitsRef.current, newHabit];
+    habitsRef.current = next;
+    setHabits(next);
+    saveHabits(next, userPrefix);
+    syncToCloud(next, storeRef.current, dayStoreRef.current, dayNotesRef.current);
   };
 
   const handleUpdateHabit = (updated: Habit) => {
-    setHabits((prev) => {
-      const next = prev.map((h) => (h.id === updated.id ? updated : h));
-      saveHabits(next, userPrefix);
-      syncToCloud(next, store, dayStore, dayNotes);
-      return next;
-    });
+    const next = habitsRef.current.map((h) => (h.id === updated.id ? updated : h));
+    habitsRef.current = next;
+    setHabits(next);
+    saveHabits(next, userPrefix);
+    syncToCloud(next, storeRef.current, dayStoreRef.current, dayNotesRef.current);
   };
 
   const handleDeleteHabit = (habitId: string) => {
-    setHabits((prev) => {
-      const next = prev.filter((h) => h.id !== habitId);
-      saveHabits(next, userPrefix);
-      syncToCloud(next, store, dayStore, dayNotes);
-      return next;
-    });
+    const next = habitsRef.current.filter((h) => h.id !== habitId);
+    habitsRef.current = next;
+    setHabits(next);
+    saveHabits(next, userPrefix);
+    if (selectedHabitId === habitId) setSelectedHabitId(null);
+    syncToCloud(next, storeRef.current, dayStoreRef.current, dayNotesRef.current);
   };
 
   const handleReorderHabits = (next: Habit[]) => {
+    habitsRef.current = next;
     setHabits(next);
     saveHabits(next, userPrefix);
-    syncToCloud(next, store, dayStore, dayNotes);
+    syncToCloud(next, storeRef.current, dayStoreRef.current, dayNotesRef.current);
   };
 
   const selectedHabit = selectedHabitId ? habits.find((h) => h.id === selectedHabitId) : undefined;
@@ -390,6 +397,7 @@ export function App() {
                 onSetDayNote={handleSetDayNote}
                 onSelectHabit={(id) => setSelectedHabitId(id)}
                 onReorderHabits={handleReorderHabits}
+                onOpenAddHabit={() => setAddHabitOpen(true)}
               />
             )}
             {tab === 'grid' && (
@@ -399,6 +407,7 @@ export function App() {
                 dayStore={dayStore}
                 onGoToDay={() => setTab('day')}
                 onSelectHabit={(id) => setSelectedHabitId(id)}
+                onOpenAddHabit={() => setAddHabitOpen(true)}
               />
             )}
             {tab === 'months' && (
@@ -407,6 +416,7 @@ export function App() {
                 store={store}
                 dayStore={dayStore}
                 onSelectHabit={(id) => setSelectedHabitId(id)}
+                onOpenAddHabit={() => setAddHabitOpen(true)}
               />
             )}
             {tab === 'data' && (

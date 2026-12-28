@@ -423,35 +423,39 @@ td.val.bad {
 td.split-cell {
   position: relative;
   padding: 0 !important;
-  box-shadow: inset 0 0 0 3px var(--card);
   border-radius: 8px;
   overflow: hidden;
 }
 
 .split-box {
-  position: relative;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: 48px;
-  display: block;
+  padding: 3px;
 }
 
-.split-tl,
-.split-br {
-  position: absolute;
+.split-top,
+.split-bottom {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 11px;
   font-weight: 800;
   line-height: 1;
   pointer-events: none;
 }
 
-.split-tl {
-  top: 6px;
-  left: 6px;
+.split-top {
+  border-top-left-radius: 5px;
+  border-top-right-radius: 5px;
+  border-bottom: 1px solid var(--card);
 }
 
-.split-br {
-  bottom: 6px;
-  right: 6px;
+.split-bottom {
+  border-bottom-left-radius: 5px;
+  border-bottom-right-radius: 5px;
 }
 
 .val.ok,
@@ -1303,9 +1307,8 @@ tr.dragging-row td {
 
 .detail-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
   background: var(--card);
   border: 1px solid var(--line);
   border-left: 6px solid var(--c, var(--acc));
@@ -1314,11 +1317,23 @@ tr.dragging-row td {
   box-shadow: var(--shadow-sm);
 }
 
-.detail-title {
-  flex: 1;
+.detail-header-top {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
+}
+
+.detail-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.detail-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .detail-emoji {
@@ -1849,4 +1864,24 @@ tr.dragging-row td {
   border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--ink);
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 40px 20px;
+  text-align: center;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--dim);
+}
+
+.empty-state p {
+  margin: 0;
+  max-width: 340px;
+  font-size: 14px;
 }

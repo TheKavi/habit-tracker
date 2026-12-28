@@ -12,9 +12,9 @@ export type ThemePreference = 'light' | 'dark';
 export function loadHabits(prefix = ''): Habit[] {
   try {
     const raw = localStorage.getItem(prefix + HABITS_KEY);
-    if (!raw) return DEFAULT_HABITS;
+    if (raw === null) return DEFAULT_HABITS;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_HABITS;
+    return Array.isArray(parsed) ? parsed : DEFAULT_HABITS;
   } catch {
     return DEFAULT_HABITS;
   }

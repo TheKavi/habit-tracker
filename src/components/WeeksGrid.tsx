@@ -17,6 +17,7 @@ interface WeeksGridProps {
   dayStore: DayStore;
   onGoToDay: () => void;
   onSelectHabit: (habitId: string) => void;
+  onOpenAddHabit?: () => void;
 }
 
 function tierColorVars(tier: StatusTier): { bg: string; ink: string } {
@@ -104,6 +105,7 @@ export function WeeksGrid({
   dayStore,
   onGoToDay,
   onSelectHabit,
+  onOpenAddHabit,
 }: WeeksGridProps) {
   const [weekCount, setWeekCount] = useState(56);
   const curWeek = getCurrentWeekIndex();
@@ -119,6 +121,16 @@ export function WeeksGrid({
 
   return (
     <section aria-label="Weekly Habit Grid">
+      {habits.length === 0 ? (
+        <div className="empty-state">
+          <p>No habits yet. Create your first habit to view weekly progress.</p>
+          {onOpenAddHabit && (
+            <button type="button" className="btn btn-primary" onClick={onOpenAddHabit}>
+              + Add New Habit
+            </button>
+          )}
+        </div>
+      ) : (
       <div className="table-scroll" onScroll={handleScroll}>
         <table>
           <thead>
@@ -163,18 +175,27 @@ export function WeeksGrid({
                         key={w}
                         className="cell-btn split-cell"
                         onClick={onGoToDay}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onGoToDay();
+                          }
+                        }}
                         title={`${cell.tlText} · ${cell.brText} (Edit in Day tab)`}
                       >
-                        <div
-                          className="split-box"
-                          style={{
-                            background: `linear-gradient(to bottom right, ${tl.bg} 49%, var(--card) 49.5%, var(--card) 50.5%, ${br.bg} 51%)`,
-                          }}
-                        >
-                          <span className="split-tl" style={{ color: tl.ink }}>
+                        <div className="split-box">
+                          <span
+                            className="split-top"
+                            style={{ background: tl.bg, color: tl.ink }}
+                          >
                             {cell.tlText}
                           </span>
-                          <span className="split-br" style={{ color: br.ink }}>
+                          <span
+                            className="split-bottom"
+                            style={{ background: br.bg, color: br.ink }}
+                          >
                             {cell.brText}
                           </span>
                         </div>
@@ -186,6 +207,14 @@ export function WeeksGrid({
                       key={w}
                       className={`cell-btn val ${cell.status}`}
                       onClick={onGoToDay}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onGoToDay();
+                        }
+                      }}
                       title="Edit in Day tab"
                     >
                       {cell.text}
@@ -197,6 +226,7 @@ export function WeeksGrid({
           </tbody>
         </table>
       </div>
+      )}
     </section>
   );
 }

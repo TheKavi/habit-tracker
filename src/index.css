@@ -1027,6 +1027,15 @@ input[type='number'] {
   padding: 0 6px;
 }
 
+@media (max-width: 679px) {
+  .loop-grid th:not(:first-child),
+  .loop-grid td.loop-day-cell {
+    min-width: 52px;
+    height: 41px;
+    padding: 0 4px;
+  }
+}
+
 .loop-habit-cell {
   display: flex;
   align-items: center;

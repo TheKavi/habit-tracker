@@ -342,9 +342,11 @@ export function App() {
             habit={selectedHabit}
             habitStore={store}
             dayStore={dayStore}
+            dayNotes={dayNotes}
             onBack={() => setSelectedHabitId(null)}
             onEditHabit={() => setEditingHabit(selectedHabit)}
             onSetDayValue={handleSetDayValue}
+            onSetDayNote={handleSetDayNote}
             onDeleteHabit={handleDeleteHabit}
           />
         ) : (

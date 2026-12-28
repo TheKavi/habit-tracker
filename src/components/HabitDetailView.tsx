@@ -15,16 +15,18 @@ import {
   getTodayDate,
   getWeekStart,
 } from '../utils/dates';
-import { DAY_SKIP, DayStore, toDateKey } from '../utils/dayStorage';
+import { DAY_SKIP, DayNotesStore, DayStore, toDateKey } from '../utils/dayStorage';
 import { HabitStore } from '../utils/storage';
 
 interface HabitDetailViewProps {
   habit: Habit;
   habitStore: HabitStore;
   dayStore: DayStore;
+  dayNotes: DayNotesStore;
   onBack: () => void;
   onEditHabit: () => void;
   onSetDayValue: (dateKey: string, habitId: string, value: number | undefined) => void;
+  onSetDayNote: (dateKey: string, habitId: string, note: string) => void;
   onDeleteHabit?: (habitId: string) => void;
 }
 
@@ -101,9 +103,11 @@ export function HabitDetailView({
   habit,
   habitStore,
   dayStore,
+  dayNotes,
   onBack,
   onEditHabit,
   onSetDayValue,
+  onSetDayNote,
   onDeleteHabit,
 }: HabitDetailViewProps) {
   const [scoreMode, setScoreMode] = useState<'week' | 'month' | 'quarter' | 'year'>('week');
@@ -111,6 +115,8 @@ export function HabitDetailView({
   const [calEdit, setCalEdit] = useState(false);
   const [calZoom, setCalZoom] = useState(false);
   const [calWeeksCount, setCalWeeksCount] = useState(106);
+  const [calPopupKey, setCalPopupKey] = useState<string | null>(null);
+  const [calNumDraft, setCalNumDraft] = useState('0');
   const calScrollRef = useRef<HTMLDivElement>(null);
   const calPrevWidthRef = useRef<number | null>(null);
   const calLoadingRef = useRef(false);
@@ -740,13 +746,17 @@ export function HabitDetailView({
 
                   const cycleCalendarDay = () => {
                     if (isFuture) return;
-                    const doneVal = habit.kind === 'sc' ? 0 : isNumericHabit(habit) ? formatNumber(habit.goal / 7) : 1;
+                    if (habit.kind !== 'standard') {
+                      setCalNumDraft(val !== undefined && val !== DAY_SKIP ? String(val) : '0');
+                      setCalPopupKey(key);
+                      return;
+                    }
                     if (done) {
                       onSetDayValue(key, habit.id, DAY_SKIP);
                     } else if (skipped) {
                       onSetDayValue(key, habit.id, undefined);
                     } else {
-                      onSetDayValue(key, habit.id, doneVal);
+                      onSetDayValue(key, habit.id, 1);
                     }
                   };
 
@@ -792,6 +802,91 @@ export function HabitDetailView({
           </button>
         </div>
       </div>
+
+      {calPopupKey && (
+        <div
+          className="mini-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCalPopupKey(null);
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Enter ${habit.name}`}
+        >
+          <div className="mini-dialog">
+            <textarea
+              className="mini-notes"
+              placeholder="Notes"
+              value={dayNotes[calPopupKey]?.[habit.id] || ''}
+              onChange={(e) => onSetDayNote(calPopupKey, habit.id, e.target.value)}
+              aria-label="Notes"
+            />
+            <div className="mini-bar">
+              <input
+                type="number"
+                inputMode="decimal"
+                step={habit.kind === 'sc' ? '1' : 'any'}
+                min="0"
+                className="mini-num-input"
+                value={calNumDraft}
+                onChange={(e) => setCalNumDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const trimmed = calNumDraft.trim();
+                    if (trimmed === '') {
+                      onSetDayValue(calPopupKey, habit.id, undefined);
+                    } else {
+                      const parsed = parseFloat(trimmed);
+                      if (!Number.isNaN(parsed)) {
+                        onSetDayValue(
+                          calPopupKey,
+                          habit.id,
+                          habit.kind === 'sc' ? Math.max(0, Math.round(parsed)) : Math.max(0, parsed)
+                        );
+                      }
+                    }
+                    setCalPopupKey(null);
+                  }
+                }}
+                autoFocus
+                aria-label="Value"
+              />
+              <button
+                type="button"
+                className="mini-bar-btn"
+                onClick={() => {
+                  const trimmed = calNumDraft.trim();
+                  if (trimmed === '') {
+                    onSetDayValue(calPopupKey, habit.id, undefined);
+                  } else {
+                    const parsed = parseFloat(trimmed);
+                    if (!Number.isNaN(parsed)) {
+                      onSetDayValue(
+                        calPopupKey,
+                        habit.id,
+                        habit.kind === 'sc' ? Math.max(0, Math.round(parsed)) : Math.max(0, parsed)
+                      );
+                    }
+                  }
+                  setCalPopupKey(null);
+                }}
+              >
+                SAVE
+              </button>
+              <button
+                type="button"
+                className="mini-bar-btn"
+                onClick={() => {
+                  onSetDayValue(calPopupKey, habit.id, DAY_SKIP);
+                  setCalPopupKey(null);
+                }}
+              >
+                SKIP
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Best Streaks */}
       <div className="detail-card">

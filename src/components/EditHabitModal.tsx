@@ -27,7 +27,7 @@ const COLOR_SWATCHES = [
   '#4d7c0f',
 ];
 
-const UNIT_SUGGESTIONS = ['Time', 'HH:MM:SS', 'hrs', 'mins', 'reps', 'pages'];
+const UNIT_SUGGESTIONS = ['Time', 'hrs', 'pages', 'reps'];
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
 const DAY_SHORT_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
@@ -219,7 +219,7 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
                   onChange={(e) => setUnit(e.target.value)}
                   maxLength={14}
                 />
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 4 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 4 }}>
                   {UNIT_SUGGESTIONS.map((u) => (
                     <button
                       key={u}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Habit,
+  StatusTier,
   formatNumber,
   getWeeklyStatus,
   isMaxHabit,
@@ -18,9 +19,21 @@ interface WeeksGridProps {
   onSelectHabit: (habitId: string) => void;
 }
 
+function tierColorVars(tier: StatusTier): { bg: string; ink: string } {
+  if (tier === 'ok') return { bg: 'var(--ok)', ink: 'var(--ok-ink)' };
+  if (tier === 'mid') return { bg: 'var(--mid)', ink: 'var(--mid-ink)' };
+  if (tier === 'bad') return { bg: 'var(--bad)', ink: 'var(--bad-ink)' };
+  return { bg: 'var(--card-alt)', ink: 'var(--dim)' };
+}
+
 function countWeekDaysMet(habit: Habit, weekIdx: number, dayStore: DayStore): number {
   const start = getWeekStart(weekIdx);
-  const dailyTarget = habit.kind === 'sc' ? 0 : habit.targetPeriod === 'day' && habit.targetValue !== undefined ? habit.targetValue : habit.goal / 7;
+  const dailyTarget =
+    habit.kind === 'sc'
+      ? 0
+      : habit.targetPeriod === 'day' && habit.targetValue !== undefined
+      ? habit.targetValue
+      : habit.goal / 7;
   let met = 0;
   for (let i = 0; i < 7; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
@@ -37,7 +50,7 @@ function countWeekDaysMet(habit: Habit, weekIdx: number, dayStore: DayStore): nu
   return met;
 }
 
-function formatCellDisplay(
+function getCellDisplay(
   habit: Habit,
   weekIdx: number,
   weekRecord: Record<string, number> | undefined,
@@ -45,22 +58,36 @@ function formatCellDisplay(
 ) {
   const value = weekRecord?.[habit.id];
   if (value === undefined) {
-    return { text: '·', sub: undefined, status: '' as const };
+    return { split: false as const, text: '·', status: '' as const };
   }
-  const status = getWeeklyStatus(habit, value);
-  if (isNumericHabit(habit)) {
-    const daysMet = countWeekDaysMet(habit, weekIdx, dayStore);
-    return { text: String(formatNumber(value)), sub: `/${daysMet}d`, status };
-  }
+
   if (habit.kind === 'sc') {
-    const times = weekRecord?.sct;
+    const times = weekRecord?.sct ?? 0;
+    const rStatus: StatusTier = times === 0 ? 'ok' : times <= 3 ? 'mid' : 'bad';
+    const dStatus: StatusTier = value >= 7 ? 'ok' : value >= 5 ? 'mid' : 'bad';
     return {
-      text: String(times !== undefined ? times : value),
-      sub: `/${value}d`,
-      status,
+      split: true as const,
+      tlText: `${times}R`,
+      brText: `${value}D`,
+      tlStatus: rStatus,
+      brStatus: dStatus,
     };
   }
-  return { text: String(value), sub: undefined, status };
+
+  if (isNumericHabit(habit)) {
+    const daysMet = countWeekDaysMet(habit, weekIdx, dayStore);
+    const rStatus = getWeeklyStatus(habit, value);
+    const dStatus: StatusTier = daysMet >= 6 ? 'ok' : daysMet >= 4 ? 'mid' : 'bad';
+    return {
+      split: true as const,
+      tlText: `${formatNumber(value)}`,
+      brText: `${daysMet}D`,
+      tlStatus: rStatus,
+      brStatus: dStatus,
+    };
+  }
+
+  return { split: false as const, text: String(value), status: getWeeklyStatus(habit, value) };
 }
 
 export function WeeksGrid({
@@ -119,7 +146,33 @@ export function WeeksGrid({
                   {habit.emoji} {habit.name}
                 </td>
                 {weeks.map((w) => {
-                  const cell = formatCellDisplay(habit, w, store[w], dayStore);
+                  const cell = getCellDisplay(habit, w, store[w], dayStore);
+                  if (cell.split) {
+                    const tl = tierColorVars(cell.tlStatus);
+                    const br = tierColorVars(cell.brStatus);
+                    return (
+                      <td
+                        key={w}
+                        className="cell-btn split-cell"
+                        onClick={onGoToDay}
+                        title={`${cell.tlText} · ${cell.brText} (Edit in Day tab)`}
+                      >
+                        <div
+                          className="split-box"
+                          style={{
+                            background: `linear-gradient(to bottom right, ${tl.bg} 49%, var(--card) 49.5%, var(--card) 50.5%, ${br.bg} 51%)`,
+                          }}
+                        >
+                          <span className="split-tl" style={{ color: tl.ink }}>
+                            {cell.tlText}
+                          </span>
+                          <span className="split-br" style={{ color: br.ink }}>
+                            {cell.brText}
+                          </span>
+                        </div>
+                      </td>
+                    );
+                  }
                   return (
                     <td
                       key={w}
@@ -128,7 +181,6 @@ export function WeeksGrid({
                       title="Edit in Day tab"
                     >
                       {cell.text}
-                      {cell.sub && <small>{cell.sub}</small>}
                     </td>
                   );
                 })}

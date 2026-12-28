@@ -420,6 +420,40 @@ td.val.bad {
   border-radius: 8px;
 }
 
+td.split-cell {
+  position: relative;
+  padding: 0 !important;
+  box-shadow: inset 0 0 0 3px var(--card);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.split-box {
+  position: relative;
+  width: 100%;
+  height: 48px;
+  display: block;
+}
+
+.split-tl,
+.split-br {
+  position: absolute;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.split-tl {
+  top: 7px;
+  left: 7px;
+}
+
+.split-br {
+  bottom: 7px;
+  right: 7px;
+}
+
 .val.ok,
 .chips button.on.ok,
 .badge.ok {

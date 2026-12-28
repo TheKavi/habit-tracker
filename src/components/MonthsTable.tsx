@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Habit,
   MONTHS,
+  StatusTier,
   formatNumber,
   getMonthlyStatus,
   isMaxHabit,
@@ -10,6 +11,13 @@ import {
 import { getTodayDate, getWeekMonthYear, getWeekStart } from '../utils/dates';
 import { DAY_SKIP, DayStore, toDateKey } from '../utils/dayStorage';
 import { HabitStore } from '../utils/storage';
+
+function tierColorVars(tier: StatusTier): { bg: string; ink: string } {
+  if (tier === 'ok') return { bg: 'var(--ok)', ink: 'var(--ok-ink)' };
+  if (tier === 'mid') return { bg: 'var(--mid)', ink: 'var(--mid-ink)' };
+  if (tier === 'bad') return { bg: 'var(--bad)', ink: 'var(--bad-ink)' };
+  return { bg: 'var(--card-alt)', ink: 'var(--dim)' };
+}
 
 interface MonthsTableProps {
   habits: Habit[];
@@ -125,23 +133,53 @@ export function MonthsTable({ habits, store, dayStore, onSelectHabit }: MonthsTa
                     }
                   }
 
+                  if (anyMonth && (habit.kind === 'sc' || isNumericHabit(habit))) {
+                    const rStatus: StatusTier =
+                      habit.kind === 'sc'
+                        ? totalTimes === 0
+                          ? 'ok'
+                          : totalTimes <= 3 * Math.max(1, activeWeeks)
+                          ? 'mid'
+                          : 'bad'
+                        : getMonthlyStatus(habit, sum, Math.max(1, activeWeeks));
+                    const dGoal = 7 * Math.max(1, activeWeeks);
+                    const dStatus: StatusTier =
+                      daysMet >= dGoal ? 'ok' : daysMet >= 0.7 * dGoal ? 'mid' : 'bad';
+                    const tl = tierColorVars(rStatus);
+                    const br = tierColorVars(dStatus);
+                    const tlText =
+                      habit.kind === 'sc' ? `${formatNumber(totalTimes)}R` : `${formatNumber(sum)}`;
+                    const brText = `${daysMet}D`;
+
+                    return (
+                      <td
+                        key={m.key}
+                        className="cell-btn split-cell"
+                        title={`${tlText} · ${brText}`}
+                      >
+                        <div
+                          className="split-box"
+                          style={{
+                            background: `linear-gradient(to bottom right, ${tl.bg} 49%, var(--card) 49.5%, var(--card) 50.5%, ${br.bg} 51%)`,
+                          }}
+                        >
+                          <span className="split-tl" style={{ color: tl.ink }}>
+                            {tlText}
+                          </span>
+                          <span className="split-br" style={{ color: br.ink }}>
+                            {brText}
+                          </span>
+                        </div>
+                      </td>
+                    );
+                  }
+
                   const status = anyMonth
                     ? getMonthlyStatus(habit, sum, Math.max(1, activeWeeks))
                     : '';
-                  const mainText = !anyMonth
-                    ? '–'
-                    : habit.kind === 'sc'
-                    ? formatNumber(totalTimes)
-                    : formatNumber(sum);
-                  const subText =
-                    anyMonth && (habit.kind === 'sc' || isNumericHabit(habit))
-                      ? `/${daysMet}d`
-                      : undefined;
-
                   return (
                     <td key={m.key} className={`cell-btn val ${status}`}>
-                      {mainText}
-                      {subText && <small>{subText}</small>}
+                      {anyMonth ? formatNumber(sum) : '–'}
                     </td>
                   );
                 })}

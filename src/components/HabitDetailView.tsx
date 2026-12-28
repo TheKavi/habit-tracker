@@ -109,8 +109,8 @@ export function HabitDetailView({
   onSetDayNote,
   onDeleteHabit,
 }: HabitDetailViewProps) {
-  const [scoreMode, setScoreMode] = useState<'week' | 'month' | 'quarter' | 'year'>('week');
-  const [historyMode, setHistoryMode] = useState<'week' | 'month' | 'quarter' | 'year'>('week');
+  const [scoreMode, setScoreMode] = useState<'day' | 'week' | 'month' | 'quarter' | 'year'>('week');
+  const [historyMode, setHistoryMode] = useState<'day' | 'week' | 'month' | 'quarter' | 'year'>('week');
   const [calEdit, setCalEdit] = useState(false);
   const [calZoom, setCalZoom] = useState(false);
   const [calWeeksCount, setCalWeeksCount] = useState(106);
@@ -249,7 +249,16 @@ export function HabitDetailView({
   };
 
   const scorePoints =
-    scoreMode === 'week'
+    scoreMode === 'day'
+      ? Array.from({ length: 14 }, (_, i) => {
+          const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (13 - i));
+          const key = toDateKey(d);
+          const v = dayStore[key]?.[habit.id];
+          const pct = isDayDone(habit, v) ? 100 : 0;
+          const label = d.getDate() === 1 || i === 0 ? MONTHS[d.getMonth()] : String(d.getDate());
+          return { key, pct, label };
+        })
+      : scoreMode === 'week'
       ? scoreWeeks.map((w, idx) => {
           const v = habitStore[w]?.[habit.id];
           let pct = 0;
@@ -329,7 +338,25 @@ export function HabitDetailView({
     habit.kind === 'sc' ? habitStore[w]?.sct ?? 0 : habitStore[w]?.[habit.id] ?? 0;
 
   const historyBars =
-    historyMode === 'week'
+    historyMode === 'day'
+      ? Array.from({ length: 14 }, (_, i) => {
+          const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (13 - i));
+          const key = toDateKey(d);
+          const raw = dayStore[key]?.[habit.id];
+          const value =
+            raw === undefined || raw === DAY_SKIP
+              ? 0
+              : habit.kind === 'sc'
+              ? raw
+              : isNumericHabit(habit)
+              ? formatNumber(raw)
+              : raw === 1
+              ? 1
+              : 0;
+          const label = d.getDate() === 1 || i === 0 ? MONTHS[d.getMonth()] : String(d.getDate());
+          return { label, value };
+        })
+      : historyMode === 'week'
       ? scoreWeeks.map((w, idx) => ({
           label: getWeekLoopLabel(w, idx, scoreWeeks),
           value: formatNumber(getHistWeekVal(w)),
@@ -525,7 +552,7 @@ export function HabitDetailView({
         <div className="detail-card-head">
           <h3 style={{ color: habit.color }}>Score</h3>
           <div className="seg-toggle">
-            {(['week', 'month', 'quarter', 'year'] as const).map((m) => (
+            {(['day', 'week', 'month', 'quarter', 'year'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
@@ -587,7 +614,7 @@ export function HabitDetailView({
         <div className="detail-card-head">
           <h3 style={{ color: habit.color }}>History</h3>
           <div className="seg-toggle">
-            {(['week', 'month', 'quarter', 'year'] as const).map((m) => (
+            {(['day', 'week', 'month', 'quarter', 'year'] as const).map((m) => (
               <button
                 key={m}
                 type="button"

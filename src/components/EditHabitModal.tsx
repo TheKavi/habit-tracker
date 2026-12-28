@@ -219,12 +219,13 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
                   onChange={(e) => setUnit(e.target.value)}
                   maxLength={14}
                 />
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 2 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, marginTop: 4 }}>
                   {UNIT_SUGGESTIONS.map((u) => (
                     <button
                       key={u}
                       type="button"
                       className={`preset-btn ${unit === u ? 'active' : ''}`}
+                      style={{ padding: '7px 6px' }}
                       onClick={() => setUnit(u)}
                     >
                       {u}
@@ -233,59 +234,61 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
                 </div>
               </div>
 
-              <div className="measurable-row">
-                <label className="field">
-                  <span>Target</span>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={goal}
-                    onChange={(e) => setGoal(e.target.value)}
-                  />
-                </label>
+              <label className="field">
+                <span>Target</span>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={goal}
+                  onChange={(e) => setGoal(e.target.value)}
+                />
+              </label>
 
-                <label className="field">
-                  <span>Frequency</span>
-                  <select
-                    value={targetPeriod}
-                    onChange={(e) => setTargetPeriod(e.target.value as TargetPeriod)}
-                    style={{
-                      height: 40,
-                      padding: '0 10px',
-                      border: '1px solid var(--line)',
-                      borderRadius: 'var(--radius-sm)',
-                      background: 'var(--bg)',
-                      color: 'var(--ink)',
-                      font: 'inherit',
-                    }}
-                  >
-                    <option value="day">Every day</option>
-                    <option value="week">Every week</option>
-                    <option value="month">Every month</option>
-                  </select>
-                </label>
+              <div className="field">
+                <span>Frequency</span>
+                <div className="seg-toggle" style={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)' }}>
+                  {(
+                    [
+                      ['day', 'Every day'],
+                      ['week', 'Every week'],
+                      ['month', 'Every month'],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className={targetPeriod === val ? 'active' : ''}
+                      style={{ padding: '8px 4px' }}
+                      onClick={() => setTargetPeriod(val)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <label className="field">
+              <div className="field">
                 <span>Target Type</span>
-                <select
-                  value={direction}
-                  onChange={(e) => setDirection(e.target.value as GoalDirection)}
-                  style={{
-                    height: 40,
-                    padding: '0 10px',
-                    border: '1px solid var(--line)',
-                    borderRadius: 'var(--radius-sm)',
-                    background: 'var(--bg)',
-                    color: 'var(--ink)',
-                    font: 'inherit',
-                  }}
-                >
-                  <option value="min">At least (≥)</option>
-                  <option value="max">At most (≤)</option>
-                </select>
-              </label>
+                <div className="seg-toggle" style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+                  <button
+                    type="button"
+                    className={direction === 'min' ? 'active' : ''}
+                    style={{ padding: '8px 4px' }}
+                    onClick={() => setDirection('min')}
+                  >
+                    At least (≥)
+                  </button>
+                  <button
+                    type="button"
+                    className={direction === 'max' ? 'active' : ''}
+                    style={{ padding: '8px 4px' }}
+                    onClick={() => setDirection('max')}
+                  >
+                    At most (≤)
+                  </button>
+                </div>
+              </div>
             </>
           ) : (
             <>

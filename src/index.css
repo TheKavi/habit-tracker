@@ -1098,6 +1098,12 @@ input[type='number'] {
 /* Add Habit Modal */
 .add-habit-modal {
   max-width: 440px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.add-habit-modal::-webkit-scrollbar {
+  display: none;
 }
 
 .add-habit-head {

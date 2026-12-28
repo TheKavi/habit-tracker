@@ -110,8 +110,10 @@ export function HabitDetailView({
   const [historyMode, setHistoryMode] = useState<'week' | 'month' | 'quarter' | 'year'>('week');
   const [calEdit, setCalEdit] = useState(false);
   const [calZoom, setCalZoom] = useState(false);
-  const [calWeeksCount, setCalWeeksCount] = useState(56);
+  const [calWeeksCount, setCalWeeksCount] = useState(106);
   const calScrollRef = useRef<HTMLDivElement>(null);
+  const calPrevWidthRef = useRef<number | null>(null);
+  const calLoadingRef = useRef(false);
   const freqScrollRef = useRef<HTMLDivElement>(null);
   const historyScrollRef = useRef<HTMLDivElement>(null);
   const curWeek = getCurrentWeekIndex();
@@ -119,7 +121,7 @@ export function HabitDetailView({
   const todayKey = toDateKey(today);
 
   useEffect(() => {
-    if (calScrollRef.current) {
+    if (calScrollRef.current && calPrevWidthRef.current === null) {
       calScrollRef.current.scrollLeft = calScrollRef.current.scrollWidth;
     }
     if (freqScrollRef.current) {
@@ -127,16 +129,25 @@ export function HabitDetailView({
     }
   }, [calZoom]);
 
+  useEffect(() => {
+    if (calScrollRef.current && calPrevWidthRef.current !== null) {
+      const diff = calScrollRef.current.scrollWidth - calPrevWidthRef.current;
+      calScrollRef.current.scrollLeft += diff;
+      calPrevWidthRef.current = null;
+      calLoadingRef.current = false;
+    }
+  }, [calWeeksCount]);
+
+  const loadEarlierCalWeeks = () => {
+    if (!calScrollRef.current || calLoadingRef.current) return;
+    calLoadingRef.current = true;
+    calPrevWidthRef.current = calScrollRef.current.scrollWidth;
+    setCalWeeksCount((c) => c + 52);
+  };
+
   const handleCalScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    if (el.scrollLeft <= 60) {
-      const prevWidth = el.scrollWidth;
-      setCalWeeksCount((c) => c + 26);
-      requestAnimationFrame(() => {
-        if (calScrollRef.current) {
-          calScrollRef.current.scrollLeft += calScrollRef.current.scrollWidth - prevWidth;
-        }
-      });
+    if (e.currentTarget.scrollLeft <= 120) {
+      loadEarlierCalWeeks();
     }
   };
 
@@ -671,6 +682,15 @@ export function HabitDetailView({
         <div className="detail-card-head">
           <h3 style={{ color: habit.color }}>Calendar</h3>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ height: 32, padding: '0 10px', fontSize: 12 }}
+              onClick={loadEarlierCalWeeks}
+              title="Load 1 earlier year"
+            >
+              ‹ Earlier
+            </button>
             <button
               type="button"
               className="btn btn-icon"

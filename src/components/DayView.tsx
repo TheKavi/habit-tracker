@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Minus, X } from 'lucide-react';
 import { Habit, MONTHS, formatNumber, isMaxHabit, isNumericHabit } from '../data/habits';
-import { DAY_NAMES, getCurrentWeekIndex, getTodayDate } from '../utils/dates';
+import { DAY_NAMES, getTodayDate } from '../utils/dates';
 import { DAY_SKIP, DayNotesStore, DayStore, toDateKey } from '../utils/dayStorage';
 import { HabitStore } from '../utils/storage';
 
@@ -18,37 +18,10 @@ interface DayViewProps {
   onReorderHabits: (nextHabits: Habit[]) => void;
 }
 
-function ProgressRing({ ratio, color }: { ratio: number; color: string }) {
-  const clamped = Math.max(0, Math.min(1, ratio));
-  const r = 7;
-  const c = 2 * Math.PI * r;
-  const offset = c * (1 - clamped);
-  return (
-    <svg width="18" height="18" viewBox="0 0 18 18" className="loop-ring" aria-hidden="true">
-      <circle cx="9" cy="9" r={r} fill="none" stroke="var(--line)" strokeWidth="2.5" />
-      {clamped > 0 && (
-        <circle
-          cx="9"
-          cy="9"
-          r={r}
-          fill="none"
-          stroke={color}
-          strokeWidth="2.5"
-          strokeDasharray={c}
-          strokeDashoffset={offset}
-          strokeLinecap="round"
-          transform="rotate(-90 9 9)"
-        />
-      )}
-    </svg>
-  );
-}
-
 export function DayView({
   habits,
   dayStore,
   dayNotes,
-  habitStore,
   onSetDayValue,
   onSetDayNote,
   onSelectHabit,
@@ -101,9 +74,6 @@ export function DayView({
       month: MONTHS[d.getMonth()],
     };
   });
-
-  const curWeek = getCurrentWeekIndex();
-  const curWeekRecord = habitStore[curWeek] || {};
 
   const clearPressTimer = () => {
     if (pressTimerRef.current !== null) {
@@ -284,39 +254,23 @@ export function DayView({
             </tr>
           </thead>
           <tbody>
-            {habits.map((habit, idx) => {
-              const weekVal = curWeekRecord[habit.id];
-              const ratio =
-                weekVal === undefined
-                  ? 0
-                  : isMaxHabit(habit)
-                  ? weekVal <= habit.goal
-                    ? 1
-                    : Math.max(0, 1 - (weekVal - habit.goal) / Math.max(1, habit.goal))
-                  : weekVal / habit.goal;
-
-              return (
-                <tr key={habit.id} className={draggingId === habit.id ? 'dragging-row' : ''}>
-                  <td
-                    title={`Tap for ${habit.name} details · Hold & drag to reorder`}
-                    className="clickable-habit"
-                    style={{ touchAction: draggingId === habit.id ? 'none' : 'pan-y' }}
-                    onPointerDown={(e) => handleHabitPointerDown(e, habit, idx)}
-                    onPointerMove={handleHabitPointerMove}
-                    onPointerUp={handleHabitPointerUp}
-                    onPointerCancel={handleHabitPointerUp}
-                    onClick={() => {
-                      if (dragActiveRef.current) return;
-                      onSelectHabit(habit.id);
-                    }}
-                  >
-                    <div className="loop-habit-cell">
-                      <ProgressRing ratio={ratio} color={habit.color} />
-                      <span className="loop-habit-name">
-                        {habit.emoji} {habit.name}
-                      </span>
-                    </div>
-                  </td>
+            {habits.map((habit, idx) => (
+              <tr key={habit.id} className={draggingId === habit.id ? 'dragging-row' : ''}>
+                <td
+                  title={`Tap for ${habit.name} details · Hold & drag to reorder`}
+                  className="clickable-habit"
+                  style={{ touchAction: draggingId === habit.id ? 'none' : 'pan-y' }}
+                  onPointerDown={(e) => handleHabitPointerDown(e, habit, idx)}
+                  onPointerMove={handleHabitPointerMove}
+                  onPointerUp={handleHabitPointerUp}
+                  onPointerCancel={handleHabitPointerUp}
+                  onClick={() => {
+                    if (dragActiveRef.current) return;
+                    onSelectHabit(habit.id);
+                  }}
+                >
+                  {habit.emoji} {habit.name}
+                </td>
                   {days.map((d) => {
                     const val = dayStore[d.key]?.[habit.id];
                     const hasNote = Boolean(dayNotes[d.key]?.[habit.id]);
@@ -350,8 +304,7 @@ export function DayView({
                     );
                   })}
                 </tr>
-              );
-            })}
+              ))}
           </tbody>
         </table>
       </div>

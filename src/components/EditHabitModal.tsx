@@ -62,6 +62,7 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
   const [notes, setNotes] = useState('');
   const [okThreshold, setOkThreshold] = useState('');
   const [midThreshold, setMidThreshold] = useState('');
+  const [showSplitBox, setShowSplitBox] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -83,6 +84,7 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
     setNotes(habit.notes || '');
     setOkThreshold(String(habit.okThreshold ?? habit.goal));
     setMidThreshold(String(habit.midThreshold ?? getDefaultMidThreshold(habit)));
+    setShowSplitBox(habit.showSplitBox ?? habit.kind === 'sc');
     setError('');
   }, [habit]);
 
@@ -142,6 +144,7 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
       notes: isMeasurable ? notes.trim() || undefined : undefined,
       okThreshold: Number.isNaN(parsedOk) ? undefined : parsedOk,
       midThreshold: Number.isNaN(parsedMid) ? undefined : parsedMid,
+      showSplitBox: isMeasurable ? showSplitBox : undefined,
     });
     onClose();
   };
@@ -429,6 +432,34 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
               Values beyond Blue are shown in Red in the Weeks table.
             </span>
           </div>
+
+          {isMeasurable && (
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '10px 12px',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--line)',
+                background: 'var(--card-alt)',
+                cursor: 'pointer',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>Split Box (Total / Days)</div>
+                <div style={{ fontSize: 11, color: 'var(--dim)' }}>
+                  Show diagonal R &amp; D split in Weeks &amp; Months
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={showSplitBox}
+                onChange={(e) => setShowSplitBox(e.target.checked)}
+                style={{ width: 18, height: 18, accentColor: 'var(--acc)' }}
+              />
+            </label>
+          )}
 
           {isMeasurable && (
             <label className="field">

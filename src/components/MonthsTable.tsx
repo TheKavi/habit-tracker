@@ -133,7 +133,9 @@ export function MonthsTable({ habits, store, dayStore, onSelectHabit }: MonthsTa
                     }
                   }
 
-                  if (anyMonth && (habit.kind === 'sc' || isNumericHabit(habit))) {
+                  const useSplit = habit.showSplitBox ?? habit.kind === 'sc';
+
+                  if (anyMonth && useSplit && (habit.kind === 'sc' || isNumericHabit(habit))) {
                     const rStatus: StatusTier =
                       habit.kind === 'sc'
                         ? totalTimes === 0
@@ -175,11 +177,21 @@ export function MonthsTable({ habits, store, dayStore, onSelectHabit }: MonthsTa
                   }
 
                   const status = anyMonth
-                    ? getMonthlyStatus(habit, sum, Math.max(1, activeWeeks))
+                    ? habit.kind === 'sc'
+                      ? totalTimes === 0
+                        ? 'ok'
+                        : totalTimes <= 3 * Math.max(1, activeWeeks)
+                        ? 'mid'
+                        : 'bad'
+                      : getMonthlyStatus(habit, sum, Math.max(1, activeWeeks))
                     : '';
                   return (
                     <td key={m.key} className={`cell-btn val ${status}`}>
-                      {anyMonth ? formatNumber(sum) : '–'}
+                      {anyMonth
+                        ? habit.kind === 'sc'
+                          ? formatNumber(totalTimes)
+                          : formatNumber(sum)
+                        : '–'}
                     </td>
                   );
                 })}

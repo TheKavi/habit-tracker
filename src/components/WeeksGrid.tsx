@@ -61,10 +61,15 @@ function getCellDisplay(
     return { split: false as const, text: '·', status: '' as const };
   }
 
+  const useSplit = habit.showSplitBox ?? habit.kind === 'sc';
+
   if (habit.kind === 'sc') {
     const times = weekRecord?.sct ?? 0;
     const rStatus: StatusTier = times === 0 ? 'ok' : times <= 3 ? 'mid' : 'bad';
     const dStatus: StatusTier = value >= 7 ? 'ok' : value >= 5 ? 'mid' : 'bad';
+    if (!useSplit) {
+      return { split: false as const, text: String(times), status: rStatus };
+    }
     return {
       split: true as const,
       tlText: `${times}R`,
@@ -75,8 +80,11 @@ function getCellDisplay(
   }
 
   if (isNumericHabit(habit)) {
-    const daysMet = countWeekDaysMet(habit, weekIdx, dayStore);
     const rStatus = getWeeklyStatus(habit, value);
+    if (!useSplit) {
+      return { split: false as const, text: String(formatNumber(value)), status: rStatus };
+    }
+    const daysMet = countWeekDaysMet(habit, weekIdx, dayStore);
     const dStatus: StatusTier = daysMet >= 6 ? 'ok' : daysMet >= 4 ? 'mid' : 'bad';
     return {
       split: true as const,

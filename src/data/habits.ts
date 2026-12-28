@@ -19,6 +19,7 @@ export interface Habit {
   notes?: string;
   okThreshold?: number;
   midThreshold?: number;
+  showSplitBox?: boolean;
 }
 
 export const MONTHS = [
@@ -44,7 +45,7 @@ export const WEEK_TO_MONTH: number[] = (() => {
 export const DEFAULT_HABITS: Habit[] = [
   { id: 'away', name: 'Away 10:40', emoji: '📲', goal: 7, color: '#b45309', kind: 'standard' },
   { id: 'pm11', name: '11:00 PM', emoji: '😴', goal: 7, color: '#c2410c', kind: 'standard' },
-  { id: 'sc', name: 'Self Control', emoji: '🧠', goal: 7, color: '#a16207', kind: 'sc', unit: 'Time', direction: 'max', targetValue: 0, targetPeriod: 'day' },
+  { id: 'sc', name: 'Self Control', emoji: '🧠', goal: 7, color: '#a16207', kind: 'sc', unit: 'Time', direction: 'max', targetValue: 0, targetPeriod: 'day', showSplitBox: true },
   { id: 'am6', name: '6:00 AM', emoji: '⏰', goal: 7, color: '#047857', kind: 'standard' },
   { id: 'med', name: 'Meditation', emoji: '🧘', goal: 7, color: '#047857', kind: 'standard' },
   { id: 'wo', name: 'Workout', emoji: '🏋', goal: 7, color: '#047857', kind: 'standard' },

@@ -5,7 +5,6 @@ import {
   MONTHS,
   WEEK_TO_MONTH,
   formatNumber,
-  getWeeklyStatus,
   isMaxHabit,
   isNumericHabit,
 } from '../data/habits';
@@ -163,49 +162,8 @@ export function HabitDetailView({
     }
   }, [historyMode]);
 
-  // 1. Overview stats
-  let totalDone = 0;
-  let totalGoalSoFar = 0;
-  let loggedWeeks = 0;
-  let metWeeks = 0;
-
-  for (let w = 0; w <= curWeek; w++) {
-    const v = habitStore[w]?.[habit.id];
-    if (v !== undefined) {
-      loggedWeeks++;
-      totalDone += v;
-      totalGoalSoFar += habit.goal;
-      if (getWeeklyStatus(habit, v) === 'ok') metWeeks++;
-    }
-  }
-
   const curMonth = today.getMonth();
   const curYear = today.getFullYear();
-  let monthDone = 0;
-  let monthGoal = 0;
-  WEEK_TO_MONTH.forEach((m, wIdx) => {
-    if (m === curMonth && wIdx <= curWeek) {
-      monthGoal += habit.goal;
-      const v = habitStore[wIdx]?.[habit.id];
-      if (v !== undefined) monthDone += v;
-    }
-  });
-
-  const scorePct =
-    loggedWeeks === 0
-      ? 0
-      : isMaxHabit(habit)
-      ? Math.round((metWeeks / loggedWeeks) * 100)
-      : Math.min(100, Math.round((totalDone / Math.max(1, totalGoalSoFar)) * 100));
-
-  const monthPct =
-    monthGoal === 0 ? 0 : Math.min(100, Math.round((monthDone / monthGoal) * 100));
-
-  const yearTotalGoal = habit.goal * 53;
-  const yearPct =
-    isMaxHabit(habit) || yearTotalGoal === 0
-      ? scorePct
-      : Math.min(100, Math.round((totalDone / yearTotalGoal) * 100));
 
   // 1b. Target breakdown (Today, Week, Month, Quarter, Year) for measurable / sc / yt habits
   const showTargetCard = isNumericHabit(habit) || habit.kind === 'sc';
@@ -558,29 +516,6 @@ export function HabitDetailView({
           </div>
         </div>
       )}
-
-      {/* Overview */}
-      <div className="detail-card">
-        <h3 style={{ color: habit.color }}>Overview</h3>
-        <div className="overview-grid">
-          <div className="overview-stat">
-            <b style={{ color: habit.color }}>{scorePct}%</b>
-            <span>Score</span>
-          </div>
-          <div className="overview-stat">
-            <b>{monthPct}%</b>
-            <span>This Month</span>
-          </div>
-          <div className="overview-stat">
-            <b>{yearPct}%</b>
-            <span>2026 Year</span>
-          </div>
-          <div className="overview-stat">
-            <b>{formatNumber(totalDone)}</b>
-            <span>{isNumericHabit(habit) ? habit.unit || 'hrs' : 'Total days'}</span>
-          </div>
-        </div>
-      </div>
 
       {/* Score Line Chart */}
       <div className="detail-card">

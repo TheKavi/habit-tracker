@@ -186,7 +186,7 @@ export function App() {
           return;
         }
         if (cloud) {
-          const nextHabits = cloud.habits.length > 0 ? cloud.habits : DEFAULT_HABITS;
+          const nextHabits = Array.isArray(cloud.habits) ? cloud.habits : DEFAULT_HABITS;
           setHabits(nextHabits);
           setStore(cloud.week_store);
           setDayStore(cloud.day_store);
@@ -197,27 +197,15 @@ export function App() {
           saveDayNotes(cloud.day_notes, prefix);
           setSyncStatus(`Synced at ${new Date().toLocaleTimeString()}`);
         } else if (!cloudReadyRef.current) {
-          const legacyHabits = loadHabits('');
-          const legacyStore = loadHabitStore('');
-          const legacyDays = loadDayStore('');
-          const legacyNotes = loadDayNotes('');
-          const hasLegacy =
-            Object.keys(legacyDays).length > 0 || Object.keys(legacyStore).length > 0;
-
-          const seedHabits = hasLegacy ? legacyHabits : localHabits;
-          const seedStore = hasLegacy ? legacyStore : localStore;
-          const seedDays = hasLegacy ? legacyDays : localDays;
-          const seedNotes = hasLegacy ? legacyNotes : localNotes;
-
-          setHabits(seedHabits);
-          setStore(seedStore);
-          setDayStore(seedDays);
-          setDayNotes(seedNotes);
+          setHabits(localHabits);
+          setStore(localStore);
+          setDayStore(localDays);
+          setDayNotes(localNotes);
           upsertCloudHabits(currentUser.userId, currentUser.username, {
-            habits: seedHabits,
-            week_store: seedStore,
-            day_store: seedDays,
-            day_notes: seedNotes,
+            habits: localHabits,
+            week_store: localStore,
+            day_store: localDays,
+            day_notes: localNotes,
           }).then((err) => {
             if (err) setSyncStatus(`Sync error: ${err}`);
             else setSyncStatus(`Synced at ${new Date().toLocaleTimeString()}`);

@@ -8,7 +8,6 @@ interface AddHabitModalProps {
   onAddHabit: (habit: Habit) => void;
 }
 
-const EMOJI_SUGGESTIONS = ['✨', '💧', '🏃', '📖', '🧘', '💪', '🥗', '🎸', '✍️', '💊', '🛌', '🧠'];
 const COLOR_SWATCHES = [
   '#0f766e',
   '#047857',
@@ -163,40 +162,29 @@ export function AddHabitModal({ open, onClose, onAddHabit }: AddHabitModalProps)
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="add-habit-form">
-            <label className="field">
-              <span>Habit Name</span>
-              <input
-                type="text"
-                placeholder={habitType === 'standard' ? 'e.g. Wake up early' : 'e.g. Read pages'}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoFocus
-                maxLength={32}
-              />
-            </label>
-
-            <div className="field">
-              <span>Icon</span>
-              <div className="emoji-row">
-                {EMOJI_SUGGESTIONS.map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    className={`emoji-chip ${emoji === em ? 'active' : ''}`}
-                    onClick={() => setEmoji(em)}
-                  >
-                    {em}
-                  </button>
-                ))}
+            <div style={{ display: 'grid', gridTemplateColumns: '64px 1fr', gap: 10 }}>
+              <label className="field">
+                <span>Icon</span>
                 <input
                   type="text"
-                  className="emoji-custom"
                   value={emoji}
                   onChange={(e) => setEmoji(e.target.value)}
-                  aria-label="Custom emoji"
+                  aria-label="Habit emoji icon"
+                  style={{ textAlign: 'center', fontSize: 20, padding: 0 }}
                   maxLength={4}
                 />
-              </div>
+              </label>
+              <label className="field">
+                <span>Habit Name</span>
+                <input
+                  type="text"
+                  placeholder={habitType === 'standard' ? 'e.g. Wake up early' : 'e.g. Read pages'}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  autoFocus
+                  maxLength={32}
+                />
+              </label>
             </div>
 
             <div className="field">

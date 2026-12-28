@@ -174,7 +174,11 @@ export function DayView({
 
   const renderCellContent = (habit: Habit, val: number | undefined) => {
     if (val === DAY_SKIP) {
-      return <span className="loop-skip" title="Skipped">–</span>;
+      return (
+        <span className="loop-skip" style={{ color: habit.color, opacity: 1 }} title="Skipped">
+          –
+        </span>
+      );
     }
 
     if (isNumericHabit(habit)) {

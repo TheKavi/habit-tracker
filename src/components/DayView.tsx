@@ -230,7 +230,7 @@ export function DayView({
           style={{ color: val === 0 ? habit.color : 'var(--bad-ink)' }}
         >
           <b>{val}</b>
-          <small>Time</small>
+          <small>{habit.unit || 'Time'}</small>
         </span>
       );
     }

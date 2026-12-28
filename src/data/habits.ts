@@ -1,5 +1,6 @@
 export type HabitKind = 'standard' | 'sc' | 'yt' | 'measurable';
 export type GoalDirection = 'min' | 'max';
+export type TargetPeriod = 'day' | 'week' | 'month';
 
 export interface Habit {
   id: string;
@@ -10,6 +11,8 @@ export interface Habit {
   kind: HabitKind;
   unit?: string;
   direction?: GoalDirection;
+  targetValue?: number;
+  targetPeriod?: TargetPeriod;
   question?: string;
   reminderTime?: string;
   reminderDays?: string;
@@ -41,7 +44,7 @@ export const WEEK_TO_MONTH: number[] = (() => {
 export const DEFAULT_HABITS: Habit[] = [
   { id: 'away', name: 'Away 10:40', emoji: '📲', goal: 7, color: '#b45309', kind: 'standard' },
   { id: 'pm11', name: '11:00 PM', emoji: '😴', goal: 7, color: '#c2410c', kind: 'standard' },
-  { id: 'sc', name: 'Self Control', emoji: '🧠', goal: 7, color: '#a16207', kind: 'sc' },
+  { id: 'sc', name: 'Self Control', emoji: '🧠', goal: 7, color: '#a16207', kind: 'sc', unit: 'Time', direction: 'max', targetValue: 0, targetPeriod: 'day' },
   { id: 'am6', name: '6:00 AM', emoji: '⏰', goal: 7, color: '#047857', kind: 'standard' },
   { id: 'med', name: 'Meditation', emoji: '🧘', goal: 7, color: '#047857', kind: 'standard' },
   { id: 'wo', name: 'Workout', emoji: '🏋', goal: 7, color: '#047857', kind: 'standard' },

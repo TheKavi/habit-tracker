@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { GoalDirection, Habit, getDefaultMidThreshold, isMaxHabit, isNumericHabit } from '../data/habits';
+import {
+  GoalDirection,
+  Habit,
+  TargetPeriod,
+  formatNumber,
+  getDefaultMidThreshold,
+  isMaxHabit,
+  isNumericHabit,
+} from '../data/habits';
 
 interface EditHabitModalProps {
   habit: Habit | null;
@@ -19,13 +27,16 @@ const COLOR_SWATCHES = [
   '#4d7c0f',
 ];
 
+const UNIT_SUGGESTIONS = ['Time', 'HH:MM:SS', 'hrs', 'mins', 'reps', 'pages'];
+
 export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) {
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('✨');
   const [color, setColor] = useState('#0f766e');
   const [question, setQuestion] = useState('');
   const [goal, setGoal] = useState('7');
-  const [unit, setUnit] = useState('');
+  const [unit, setUnit] = useState('Time');
+  const [targetPeriod, setTargetPeriod] = useState<TargetPeriod>('week');
   const [direction, setDirection] = useState<GoalDirection>('min');
   const [reminderTime, setReminderTime] = useState('');
   const [reminderDays, setReminderDays] = useState('Any day of the week');
@@ -36,13 +47,19 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
 
   useEffect(() => {
     if (!habit) return;
+    const isMeasurable = isNumericHabit(habit) || habit.kind === 'sc';
     setName(habit.name);
     setEmoji(habit.emoji);
     setColor(habit.color);
     setQuestion(habit.question || '');
-    setGoal(String(habit.goal));
-    setUnit(habit.unit || '');
-    setDirection(habit.direction || 'min');
+    setGoal(
+      isMeasurable
+        ? String(habit.targetValue ?? (habit.kind === 'sc' ? 0 : habit.goal))
+        : String(habit.goal)
+    );
+    setUnit(habit.unit || (habit.kind === 'sc' ? 'Time' : habit.kind === 'yt' ? 'hrs' : 'reps'));
+    setTargetPeriod(habit.targetPeriod || (habit.kind === 'sc' ? 'day' : 'week'));
+    setDirection(habit.direction || (habit.kind === 'yt' || habit.kind === 'sc' ? 'max' : 'min'));
     setReminderTime(habit.reminderTime || '');
     setReminderDays(habit.reminderDays || 'Any day of the week');
     setNotes(habit.notes || '');
@@ -62,7 +79,7 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
 
   if (!habit) return null;
 
-  const numeric = isNumericHabit(habit);
+  const isMeasurable = isNumericHabit(habit) || habit.kind === 'sc';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,23 +89,36 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
       return;
     }
     const parsedGoal = parseFloat(goal);
-    if (Number.isNaN(parsedGoal) || parsedGoal <= 0) {
-      setError('Please enter a valid positive weekly goal.');
+    if (Number.isNaN(parsedGoal) || parsedGoal < 0 || (!isMeasurable && parsedGoal <= 0)) {
+      setError('Please enter a valid target.');
       return;
     }
 
     const parsedOk = parseFloat(okThreshold);
     const parsedMid = parseFloat(midThreshold);
 
+    const computedWeeklyGoal =
+      habit.kind === 'sc'
+        ? habit.goal
+        : !isMeasurable
+        ? Math.min(7, Math.max(1, Math.round(parsedGoal)))
+        : targetPeriod === 'day'
+        ? formatNumber(parsedGoal * 7)
+        : targetPeriod === 'month'
+        ? formatNumber(parsedGoal / 4.33)
+        : parsedGoal;
+
     onSave({
       ...habit,
       name: trimmed,
       emoji: emoji.trim() || habit.emoji,
       color,
-      goal: numeric ? parsedGoal : Math.min(7, Math.max(1, Math.round(parsedGoal))),
-      unit: numeric ? unit.trim() || habit.unit || 'hrs' : undefined,
-      direction: numeric ? direction : undefined,
-      question: question.trim() || undefined,
+      goal: computedWeeklyGoal,
+      unit: isMeasurable ? unit.trim() || 'Time' : undefined,
+      direction: isMeasurable ? direction : undefined,
+      targetValue: isMeasurable ? parsedGoal : undefined,
+      targetPeriod: isMeasurable ? targetPeriod : undefined,
+      question: isMeasurable ? undefined : question.trim() || undefined,
       reminderTime: reminderTime.trim() || undefined,
       reminderDays: reminderTime.trim() ? reminderDays : undefined,
       notes: notes.trim() || undefined,
@@ -158,55 +188,114 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
             </div>
           </div>
 
-          <label className="field">
-            <span>Question</span>
-            <input
-              type="text"
-              placeholder="e.g. Did you take away your phone?"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              maxLength={80}
-            />
-          </label>
-
-          {numeric ? (
-            <div className="measurable-row">
-              <label className="field">
+          {isMeasurable ? (
+            <>
+              <div className="field">
                 <span>Unit</span>
                 <input
                   type="text"
+                  placeholder="e.g. Time, HH:MM:SS, reps"
                   value={unit}
                   onChange={(e) => setUnit(e.target.value)}
-                  maxLength={12}
+                  maxLength={14}
                 />
-              </label>
-              <label className="field">
-                <span>Weekly Goal</span>
-                <input
-                  type="number"
-                  step="any"
-                  min="0.1"
-                  value={goal}
-                  onChange={(e) => setGoal(e.target.value)}
-                />
-              </label>
-            </div>
-          ) : (
-            <div className="field">
-              <span>Frequency (times per week)</span>
-              <div className="goal-days-row">
-                {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    className={`preset-btn ${Number(goal) === d ? 'active' : ''}`}
-                    onClick={() => setGoal(String(d))}
-                  >
-                    {d}d
-                  </button>
-                ))}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 2 }}>
+                  {UNIT_SUGGESTIONS.map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      className={`preset-btn ${unit === u ? 'active' : ''}`}
+                      onClick={() => setUnit(u)}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+
+              <div className="measurable-row">
+                <label className="field">
+                  <span>Target</span>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={goal}
+                    onChange={(e) => setGoal(e.target.value)}
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Frequency</span>
+                  <select
+                    value={targetPeriod}
+                    onChange={(e) => setTargetPeriod(e.target.value as TargetPeriod)}
+                    style={{
+                      height: 40,
+                      padding: '0 10px',
+                      border: '1px solid var(--line)',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'var(--bg)',
+                      color: 'var(--ink)',
+                      font: 'inherit',
+                    }}
+                  >
+                    <option value="day">Every day</option>
+                    <option value="week">Every week</option>
+                    <option value="month">Every month</option>
+                  </select>
+                </label>
+              </div>
+
+              <label className="field">
+                <span>Target Type</span>
+                <select
+                  value={direction}
+                  onChange={(e) => setDirection(e.target.value as GoalDirection)}
+                  style={{
+                    height: 40,
+                    padding: '0 10px',
+                    border: '1px solid var(--line)',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--bg)',
+                    color: 'var(--ink)',
+                    font: 'inherit',
+                  }}
+                >
+                  <option value="min">At least (≥)</option>
+                  <option value="max">At most (≤)</option>
+                </select>
+              </label>
+            </>
+          ) : (
+            <>
+              <label className="field">
+                <span>Question</span>
+                <input
+                  type="text"
+                  placeholder="e.g. Did you take away your phone?"
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  maxLength={80}
+                />
+              </label>
+
+              <div className="field">
+                <span>Frequency (times per week)</span>
+                <div className="goal-days-row">
+                  {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      className={`preset-btn ${Number(goal) === d ? 'active' : ''}`}
+                      onClick={() => setGoal(String(d))}
+                    >
+                      {d}d
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
           )}
 
           <div className="measurable-row">

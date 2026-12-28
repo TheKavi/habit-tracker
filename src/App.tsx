@@ -79,6 +79,33 @@ export function App() {
   const [syncStatus, setSyncStatus] = useState<string>('Connected');
 
   const cloudReadyRef = useRef(false);
+  const historyPushedRef = useRef(false);
+
+  // Handle Android / browser Back button for Detail view and modals
+  useEffect(() => {
+    const hasOverlay = Boolean(selectedHabitId || addHabitOpen || editingHabit);
+    if (hasOverlay && !historyPushedRef.current) {
+      window.history.pushState({ habitLoopOverlay: true }, '');
+      historyPushedRef.current = true;
+    } else if (!hasOverlay) {
+      historyPushedRef.current = false;
+    }
+  }, [selectedHabitId, addHabitOpen, editingHabit]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      historyPushedRef.current = false;
+      if (editingHabit) {
+        setEditingHabit(null);
+      } else if (addHabitOpen) {
+        setAddHabitOpen(false);
+      } else if (selectedHabitId) {
+        setSelectedHabitId(null);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [editingHabit, addHabitOpen, selectedHabitId]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);

@@ -53,7 +53,6 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('✨');
   const [color, setColor] = useState('#0f766e');
-  const [question, setQuestion] = useState('');
   const [goal, setGoal] = useState('7');
   const [unit, setUnit] = useState('Time');
   const [targetPeriod, setTargetPeriod] = useState<TargetPeriod>('week');
@@ -71,7 +70,6 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
     setName(habit.name);
     setEmoji(habit.emoji);
     setColor(habit.color);
-    setQuestion(habit.question || '');
     setGoal(
       isMeasurable
         ? String(habit.targetValue ?? (habit.kind === 'sc' ? 0 : habit.goal))
@@ -137,11 +135,11 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
       unit: isMeasurable ? unit.trim() || 'Time' : undefined,
       direction: isMeasurable ? direction : undefined,
       targetValue: isMeasurable ? parsedGoal : undefined,
-      targetPeriod: isMeasurable ? targetPeriod : undefined,
-      question: isMeasurable ? undefined : question.trim() || undefined,
+      targetPeriod,
+      question: undefined,
       reminderTime: reminderTime.trim() || undefined,
       reminderDays: reminderTime.trim() ? formatReminderDays(selectedDays) : undefined,
-      notes: notes.trim() || undefined,
+      notes: isMeasurable ? notes.trim() || undefined : undefined,
       okThreshold: Number.isNaN(parsedOk) ? undefined : parsedOk,
       midThreshold: Number.isNaN(parsedMid) ? undefined : parsedMid,
     });
@@ -292,19 +290,31 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
             </>
           ) : (
             <>
-              <label className="field">
-                <span>Question</span>
-                <input
-                  type="text"
-                  placeholder="e.g. Did you take away your phone?"
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  maxLength={80}
-                />
-              </label>
+              <div className="field">
+                <span>Frequency</span>
+                <div className="seg-toggle" style={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)' }}>
+                  {(
+                    [
+                      ['day', 'Every day'],
+                      ['week', 'Every week'],
+                      ['month', 'Every month'],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className={targetPeriod === val ? 'active' : ''}
+                      style={{ padding: '8px 4px' }}
+                      onClick={() => setTargetPeriod(val)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <div className="field">
-                <span>Frequency (times per week)</span>
+                <span>Weekly Goal (days per week)</span>
                 <div className="goal-days-row">
                   {[1, 2, 3, 4, 5, 6, 7].map((d) => (
                     <button
@@ -420,16 +430,18 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
             </span>
           </div>
 
-          <label className="field">
-            <span>Notes (Optional)</span>
-            <input
-              type="text"
-              placeholder="(Optional)"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              maxLength={120}
-            />
-          </label>
+          {isMeasurable && (
+            <label className="field">
+              <span>Notes (Optional)</span>
+              <input
+                type="text"
+                placeholder="(Optional)"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                maxLength={120}
+              />
+            </label>
+          )}
 
           {error && <div className="status-msg error">{error}</div>}
 

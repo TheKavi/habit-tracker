@@ -1,7 +1,7 @@
 {
   "name": "Habit Tracker",
   "short_name": "Habit Tracker",
-  "description": "Daily, weekly, and monthly habit tracker with Loop Habit Tracker import and offline support.",
+  "description": "Daily, weekly, and monthly habit tracker with cloud sync and offline support.",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#000000",
@@ -9,9 +9,9 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "./app-icon.jpg",
-      "sizes": "1024x1024",
-      "type": "image/jpeg",
+      "src": "./app-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

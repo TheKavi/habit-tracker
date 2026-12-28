@@ -369,6 +369,7 @@ export function App() {
               <WeeksGrid
                 habits={habits}
                 store={store}
+                dayStore={dayStore}
                 onGoToDay={() => setTab('day')}
                 onSelectHabit={(id) => setSelectedHabitId(id)}
               />
@@ -377,6 +378,7 @@ export function App() {
               <MonthsTable
                 habits={habits}
                 store={store}
+                dayStore={dayStore}
                 onSelectHabit={(id) => setSelectedHabitId(id)}
               />
             )}

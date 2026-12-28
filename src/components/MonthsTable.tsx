@@ -4,17 +4,45 @@ import {
   MONTHS,
   formatNumber,
   getMonthlyStatus,
+  isMaxHabit,
+  isNumericHabit,
 } from '../data/habits';
-import { getTodayDate, getWeekMonthYear } from '../utils/dates';
+import { getTodayDate, getWeekMonthYear, getWeekStart } from '../utils/dates';
+import { DAY_SKIP, DayStore, toDateKey } from '../utils/dayStorage';
 import { HabitStore } from '../utils/storage';
 
 interface MonthsTableProps {
   habits: Habit[];
   store: HabitStore;
+  dayStore: DayStore;
   onSelectHabit: (habitId: string) => void;
 }
 
-export function MonthsTable({ habits, store, onSelectHabit }: MonthsTableProps) {
+function countWeekDaysMetForMonth(habit: Habit, weekIdx: number, dayStore: DayStore): number {
+  const start = getWeekStart(weekIdx);
+  const dailyTarget =
+    habit.kind === 'sc'
+      ? 0
+      : habit.targetPeriod === 'day' && habit.targetValue !== undefined
+      ? habit.targetValue
+      : habit.goal / 7;
+  let met = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const val = dayStore[toDateKey(d)]?.[habit.id];
+    if (val === undefined || val === DAY_SKIP) continue;
+    if (habit.kind === 'sc') {
+      if (val === 0) met++;
+    } else if (isMaxHabit(habit)) {
+      if (val <= dailyTarget) met++;
+    } else if (val >= dailyTarget) {
+      met++;
+    }
+  }
+  return met;
+}
+
+export function MonthsTable({ habits, store, dayStore, onSelectHabit }: MonthsTableProps) {
   const [monthCount, setMonthCount] = useState(18);
   const today = getTodayDate();
   const curYear = today.getFullYear();
@@ -77,6 +105,8 @@ export function MonthsTable({ habits, store, onSelectHabit }: MonthsTableProps) 
                 {monthEntries.map((m) => {
                   const weekIndices = weeksByMonthKey.get(m.key) || [];
                   let sum = 0;
+                  let totalTimes = 0;
+                  let daysMet = 0;
                   let anyMonth = false;
                   let activeWeeks = 0;
 
@@ -86,15 +116,32 @@ export function MonthsTable({ habits, store, onSelectHabit }: MonthsTableProps) 
                       anyMonth = true;
                       sum += val;
                       activeWeeks++;
+                      if (habit.kind === 'sc') {
+                        totalTimes += store[wIdx]?.sct ?? 0;
+                        daysMet += val;
+                      } else if (isNumericHabit(habit)) {
+                        daysMet += countWeekDaysMetForMonth(habit, wIdx, dayStore);
+                      }
                     }
                   }
 
                   const status = anyMonth
                     ? getMonthlyStatus(habit, sum, Math.max(1, activeWeeks))
                     : '';
+                  const mainText = !anyMonth
+                    ? '–'
+                    : habit.kind === 'sc'
+                    ? formatNumber(totalTimes)
+                    : formatNumber(sum);
+                  const subText =
+                    anyMonth && (habit.kind === 'sc' || isNumericHabit(habit))
+                      ? `/${daysMet}d`
+                      : undefined;
+
                   return (
                     <td key={m.key} className={`cell-btn val ${status}`}>
-                      {anyMonth ? formatNumber(sum) : '–'}
+                      {mainText}
+                      {subText && <small>{subText}</small>}
                     </td>
                   );
                 })}

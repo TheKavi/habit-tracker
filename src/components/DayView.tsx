@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Minus, X } from 'lucide-react';
-import { Habit, MONTHS, formatNumber, isMaxHabit, isNumericHabit } from '../data/habits';
+import {
+  Habit,
+  MONTHS,
+  formatHHMM,
+  formatNumber,
+  isHHMMUnit,
+  isMaxHabit,
+  isNumericHabit,
+  splitHHMM,
+} from '../data/habits';
 import { DAY_NAMES, getTodayDate } from '../utils/dates';
 import { DAY_SKIP, DayNotesStore, DayStore, toDateKey } from '../utils/dayStorage';
 import { HabitStore } from '../utils/storage';
@@ -32,6 +41,8 @@ export function DayView({
   const [dayCount, setDayCount] = useState(60);
   const [popup, setPopup] = useState<{ habitId: string; dateKey: string } | null>(null);
   const [numDraft, setNumDraft] = useState('');
+  const [hhDraft, setHhDraft] = useState('0');
+  const [mmDraft, setMmDraft] = useState('00');
   const [draggingId, setDraggingId] = useState<string | null>(null);
 
   const pressTimerRef = useRef<number | null>(null);
@@ -47,7 +58,14 @@ export function DayView({
   useEffect(() => {
     if (!popup) return;
     const val = dayStore[popup.dateKey]?.[popup.habitId];
-    setNumDraft(val !== undefined && val !== DAY_SKIP ? String(val) : '0');
+    const h = habitsRef.current.find((item) => item.id === popup.habitId);
+    if (h && isHHMMUnit(h.unit)) {
+      const { hh, mm } = splitHHMM(val !== undefined && val !== DAY_SKIP ? val : 0);
+      setHhDraft(hh);
+      setMmDraft(mm);
+    } else {
+      setNumDraft(val !== undefined && val !== DAY_SKIP ? String(val) : '0');
+    }
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setPopup(null);
@@ -202,7 +220,7 @@ export function DayView({
       const onTrack = isMax ? val <= dailyTarget : val >= dailyTarget;
       return (
         <span className="loop-num" style={{ color: onTrack ? habit.color : 'var(--dim)' }}>
-          <b>{formatNumber(val)}</b>
+          <b>{isHHMMUnit(habit.unit) ? formatHHMM(val) : formatNumber(val)}</b>
           <small>{habit.unit || (habit.kind === 'sc' ? 'Time' : 'hrs')}</small>
         </span>
       );
@@ -221,6 +239,19 @@ export function DayView({
 
   const saveNumericDraft = () => {
     if (!popup || !popupHabit) return;
+    if (isHHMMUnit(popupHabit.unit)) {
+      if (hhDraft.trim() === '' && mmDraft.trim() === '') {
+        onSetDayValue(popup.dateKey, popupHabit.id, undefined);
+        setPopup(null);
+        return;
+      }
+      const hh = Math.max(0, parseInt(hhDraft || '0', 10) || 0);
+      const mm = Math.max(0, parseInt(mmDraft || '0', 10) || 0);
+      const hours = Math.round(((hh * 60 + mm) / 60) * 10000) / 10000;
+      onSetDayValue(popup.dateKey, popupHabit.id, hours);
+      setPopup(null);
+      return;
+    }
     const trimmed = numDraft.trim();
     if (trimmed === '') {
       onSetDayValue(popup.dateKey, popupHabit.id, undefined);
@@ -344,20 +375,54 @@ export function DayView({
 
             {isMeasurablePopup ? (
               <div className="mini-bar">
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step={popupHabit.kind === 'sc' ? '1' : 'any'}
-                  min="0"
-                  className="mini-num-input"
-                  value={numDraft}
-                  onChange={(e) => setNumDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') saveNumericDraft();
-                  }}
-                  autoFocus
-                  aria-label="Value"
-                />
+                {isHHMMUnit(popupHabit.unit) ? (
+                  <div className="mini-hhmm">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min="0"
+                      className="mini-hhmm-input"
+                      value={hhDraft}
+                      onChange={(e) => setHhDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') saveNumericDraft();
+                      }}
+                      aria-label="Hours"
+                      placeholder="0"
+                      autoFocus
+                    />
+                    <span className="mini-hhmm-colon">:</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min="0"
+                      max="59"
+                      className="mini-hhmm-input"
+                      value={mmDraft}
+                      onChange={(e) => setMmDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') saveNumericDraft();
+                      }}
+                      aria-label="Minutes"
+                      placeholder="00"
+                    />
+                  </div>
+                ) : (
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step={popupHabit.kind === 'sc' ? '1' : 'any'}
+                    min="0"
+                    className="mini-num-input"
+                    value={numDraft}
+                    onChange={(e) => setNumDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') saveNumericDraft();
+                    }}
+                    autoFocus
+                    aria-label="Value"
+                  />
+                )}
                 <button type="button" className="mini-bar-btn" onClick={saveNumericDraft}>
                   SAVE
                 </button>
@@ -367,6 +432,19 @@ export function DayView({
                   onClick={() => setPopup(null)}
                 >
                   SKIP
+                </button>
+                <button
+                  type="button"
+                  className="mini-bar-btn"
+                  style={{ flex: '0 0 40px', color: 'var(--bad-ink)' }}
+                  title="Clear entry"
+                  aria-label="Clear entry"
+                  onClick={() => {
+                    onSetDayValue(popup.dateKey, popupHabit.id, undefined);
+                    setPopup(null);
+                  }}
+                >
+                  <X size={17} strokeWidth={2.5} />
                 </button>
               </div>
             ) : (

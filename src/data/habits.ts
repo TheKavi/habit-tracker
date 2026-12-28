@@ -54,7 +54,7 @@ export const DEFAULT_HABITS: Habit[] = [
   { id: 'ep2', name: 'EP 2', emoji: '🗣', goal: 6, color: '#a16207', kind: 'standard' },
   { id: 'mis', name: 'Next Mission', emoji: '🎯', goal: 6, color: '#7c3aed', kind: 'standard' },
   { id: 'book', name: 'Read Book', emoji: '📚', goal: 6, color: '#4d7c0f', kind: 'standard' },
-  { id: 'yt', name: 'YouTube 45m', emoji: '📵', goal: 5.25, color: '#dc2626', kind: 'yt', unit: 'hrs', direction: 'max' },
+  { id: 'yt', name: 'YouTube 45m', emoji: '📵', goal: 5.25, color: '#dc2626', kind: 'yt', unit: 'HH:MM', direction: 'max', targetValue: 0.75, targetPeriod: 'day' },
   { id: 'jour', name: 'Journal', emoji: '📜', goal: 7, color: '#1d4ed8', kind: 'standard' },
 ];
 
@@ -64,8 +64,39 @@ export function formatNumber(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+export function isHHMMUnit(unit?: string): boolean {
+  const u = unit?.trim().toUpperCase();
+  return u === 'HH:MM' || u === 'HH:MM:SS';
+}
+
+export function splitHHMM(hours: number): { hh: string; mm: string } {
+  const totalMins = Math.max(0, Math.round(hours * 60));
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return { hh: String(h), mm: String(m).padStart(2, '0') };
+}
+
+export function formatHHMM(hours: number): string {
+  const { hh, mm } = splitHHMM(hours);
+  return `${hh}:${mm}`;
+}
+
+export function parseHHMMInput(raw: string): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return Number.NaN;
+  if (trimmed.includes(':')) {
+    const [hStr, mStr] = trimmed.split(':');
+    const h = parseInt(hStr || '0', 10);
+    const m = parseInt(mStr || '0', 10);
+    if (Number.isNaN(h) || Number.isNaN(m) || h < 0 || m < 0) return Number.NaN;
+    return Math.round(((h * 60 + m) / 60) * 10000) / 10000;
+  }
+  return parseFloat(trimmed);
+}
+
 export function isMaxHabit(habit: Habit): boolean {
-  return habit.kind === 'yt' || habit.direction === 'max';
+  if (habit.direction) return habit.direction === 'max';
+  return habit.kind === 'yt' || habit.kind === 'sc';
 }
 
 export function isNumericHabit(habit: Habit): boolean {

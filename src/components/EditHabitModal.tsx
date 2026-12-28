@@ -4,10 +4,13 @@ import {
   GoalDirection,
   Habit,
   TargetPeriod,
+  formatHHMM,
   formatNumber,
   getDefaultMidThreshold,
+  isHHMMUnit,
   isMaxHabit,
   isNumericHabit,
+  parseHHMMInput,
 } from '../data/habits';
 
 interface EditHabitModalProps {
@@ -27,7 +30,7 @@ const COLOR_SWATCHES = [
   '#4d7c0f',
 ];
 
-const UNIT_SUGGESTIONS = ['Time', 'hrs', 'pages', 'reps'];
+const UNIT_SUGGESTIONS = ['Time', 'HH:MM', 'hrs', 'pages', 'reps'];
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
 const DAY_SHORT_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
@@ -71,12 +74,15 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
     setName(habit.name);
     setEmoji(habit.emoji);
     setColor(habit.color);
+    const resolvedUnit =
+      habit.unit || (habit.kind === 'sc' ? 'Time' : habit.kind === 'yt' ? 'hrs' : 'reps');
+    const rawTarget = isMeasurable
+      ? habit.targetValue ?? (habit.kind === 'sc' ? 0 : habit.goal)
+      : habit.goal;
     setGoal(
-      isMeasurable
-        ? String(habit.targetValue ?? (habit.kind === 'sc' ? 0 : habit.goal))
-        : String(habit.goal)
+      isMeasurable && isHHMMUnit(resolvedUnit) ? formatHHMM(rawTarget) : String(rawTarget)
     );
-    setUnit(habit.unit || (habit.kind === 'sc' ? 'Time' : habit.kind === 'yt' ? 'hrs' : 'reps'));
+    setUnit(resolvedUnit);
     setTargetPeriod(habit.targetPeriod || (habit.kind === 'sc' ? 'day' : 'week'));
     setDirection(habit.direction || (habit.kind === 'yt' || habit.kind === 'sc' ? 'max' : 'min'));
     setReminderTime(habit.reminderTime || '');
@@ -108,7 +114,7 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
       setError('Please enter a habit name.');
       return;
     }
-    const parsedGoal = parseFloat(goal);
+    const parsedGoal = isMeasurable && isHHMMUnit(unit) ? parseHHMMInput(goal) : parseFloat(goal);
     if (Number.isNaN(parsedGoal) || parsedGoal < 0 || (!isMeasurable && parsedGoal <= 0)) {
       setError('Please enter a valid target.');
       return;
@@ -220,7 +226,7 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
                   onChange={(e) => setUnit(e.target.value)}
                   maxLength={14}
                 />
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 4 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6, marginTop: 4 }}>
                   {UNIT_SUGGESTIONS.map((u) => (
                     <button
                       key={u}
@@ -236,11 +242,12 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
               </div>
 
               <label className="field">
-                <span>Target</span>
+                <span>{isHHMMUnit(unit) ? 'Target (HH:MM)' : 'Target'}</span>
                 <input
-                  type="number"
-                  step="any"
-                  min="0"
+                  type={isHHMMUnit(unit) ? 'text' : 'number'}
+                  step={isHHMMUnit(unit) ? undefined : 'any'}
+                  min={isHHMMUnit(unit) ? undefined : '0'}
+                  placeholder={isHHMMUnit(unit) ? 'e.g. 0:45' : undefined}
                   value={goal}
                   onChange={(e) => setGoal(e.target.value)}
                 />

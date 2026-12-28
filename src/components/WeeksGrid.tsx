@@ -2,8 +2,10 @@ import { useState } from 'react';
 import {
   Habit,
   StatusTier,
+  formatHHMM,
   formatNumber,
   getWeeklyStatus,
+  isHHMMUnit,
   isMaxHabit,
   isNumericHabit,
 } from '../data/habits';
@@ -82,14 +84,15 @@ function getCellDisplay(
 
   if (isNumericHabit(habit)) {
     const rStatus = getWeeklyStatus(habit, value);
+    const valStr = isHHMMUnit(habit.unit) ? formatHHMM(value) : String(formatNumber(value));
     if (!useSplit) {
-      return { split: false as const, text: String(formatNumber(value)), status: rStatus };
+      return { split: false as const, text: valStr, status: rStatus };
     }
     const daysMet = countWeekDaysMet(habit, weekIdx, dayStore);
     const dStatus: StatusTier = daysMet >= 6 ? 'ok' : daysMet >= 4 ? 'mid' : 'bad';
     return {
       split: true as const,
-      tlText: `${formatNumber(value)}`,
+      tlText: valStr,
       brText: `${daysMet}D`,
       tlStatus: rStatus,
       brStatus: dStatus,

@@ -82,7 +82,9 @@ body {
   padding: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 15px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font: 15px/1.4 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
   min-height: 100vh;
 }
 
@@ -242,8 +244,8 @@ textarea:focus-visible {
   background: var(--card);
   border-top: 1px solid var(--line);
   display: flex;
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
-  gap: 6px;
+  padding: 6px 10px max(10px, env(safe-area-inset-bottom, 0px));
+  gap: 8px;
   z-index: 15;
 }
 
@@ -254,10 +256,11 @@ textarea:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 8px 0;
+  padding: 7px 0;
   border: 0;
+  border-radius: 12px;
   background: none;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--dim);
 }
@@ -354,6 +357,7 @@ th small {
 th.cur {
   color: var(--acc);
   background: var(--acc-soft);
+  box-shadow: inset 0 -2px 0 var(--acc);
 }
 
 th.week-header {
@@ -407,6 +411,11 @@ td.cell-btn {
   padding: 0 4px;
   cursor: pointer;
   transition: filter 0.12s ease;
+}
+
+.months-grid th:not(:first-child),
+.months-grid td.cell-btn {
+  min-width: 55px;
 }
 
 td.cell-btn:hover {
@@ -1054,8 +1063,9 @@ input[type='number'] {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  line-height: 1.05;
+  line-height: 1.08;
   font-size: 16px;
+  font-variant-numeric: tabular-nums;
 }
 
 .loop-num b {
@@ -1063,9 +1073,10 @@ input[type='number'] {
 }
 
 .loop-num small {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
-  opacity: 0.85;
+  opacity: 0.72;
+  letter-spacing: 0.02em;
 }
 
 .loop-popup {
@@ -1884,4 +1895,47 @@ tr.dragging-row td {
   margin: 0;
   max-width: 340px;
   font-size: 14px;
+}
+
+.mini-hhmm {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-right: 1px solid var(--line);
+  padding: 0 6px;
+  height: 44px;
+}
+
+.mini-hhmm input.mini-hhmm-input {
+  width: 34px;
+  min-width: 34px;
+  max-width: 34px;
+  height: 40px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  text-align: center;
+  outline: none;
+  padding: 0;
+  -moz-appearance: textfield;
+}
+
+.mini-hhmm input.mini-hhmm-input::-webkit-outer-spin-button,
+.mini-hhmm input.mini-hhmm-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.mini-hhmm-colon {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--dim);
+  line-height: 1;
 }

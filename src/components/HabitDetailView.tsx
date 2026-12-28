@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bell, Calendar, Pencil, Target, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, Bell, Calendar, Pencil, Target, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   Habit,
   MONTHS,
+  formatHHMM,
   formatNumber,
+  isHHMMUnit,
   isMaxHabit,
   isNumericHabit,
+  splitHHMM,
 } from '../data/habits';
 import {
   DAY_NAMES,
@@ -117,6 +120,8 @@ export function HabitDetailView({
   const [calWeeksCount, setCalWeeksCount] = useState(106);
   const [calPopupKey, setCalPopupKey] = useState<string | null>(null);
   const [calNumDraft, setCalNumDraft] = useState('0');
+  const [calHhDraft, setCalHhDraft] = useState('0');
+  const [calMmDraft, setCalMmDraft] = useState('00');
   const calScrollRef = useRef<HTMLDivElement>(null);
   const calPrevWidthRef = useRef<number | null>(null);
   const calLoadingRef = useRef(false);
@@ -566,7 +571,7 @@ export function HabitDetailView({
                         backgroundColor: habit.color,
                       }}
                     >
-                      <span>{row.val}</span>
+                      <span>{isHHMMUnit(habit.unit) ? formatHHMM(row.val) : row.val}</span>
                     </div>
                   </div>
                 </div>
@@ -791,7 +796,13 @@ export function HabitDetailView({
                   const cycleCalendarDay = () => {
                     if (isFuture) return;
                     if (habit.kind !== 'standard') {
-                      setCalNumDraft(val !== undefined && val !== DAY_SKIP ? String(val) : '0');
+                      if (isHHMMUnit(habit.unit)) {
+                        const { hh, mm } = splitHHMM(val !== undefined && val !== DAY_SKIP ? val : 0);
+                        setCalHhDraft(hh);
+                        setCalMmDraft(mm);
+                      } else {
+                        setCalNumDraft(val !== undefined && val !== DAY_SKIP ? String(val) : '0');
+                      }
                       setCalPopupKey(key);
                       return;
                     }
@@ -866,39 +877,94 @@ export function HabitDetailView({
               aria-label="Notes"
             />
             <div className="mini-bar">
-              <input
-                type="number"
-                inputMode="decimal"
-                step={habit.kind === 'sc' ? '1' : 'any'}
-                min="0"
-                className="mini-num-input"
-                value={calNumDraft}
-                onChange={(e) => setCalNumDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    const trimmed = calNumDraft.trim();
-                    if (trimmed === '') {
-                      onSetDayValue(calPopupKey, habit.id, undefined);
-                    } else {
-                      const parsed = parseFloat(trimmed);
-                      if (!Number.isNaN(parsed)) {
-                        onSetDayValue(
-                          calPopupKey,
-                          habit.id,
-                          habit.kind === 'sc' ? Math.max(0, Math.round(parsed)) : Math.max(0, parsed)
-                        );
+              {isHHMMUnit(habit.unit) ? (
+                <div className="mini-hhmm">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    className="mini-hhmm-input"
+                    value={calHhDraft}
+                    onChange={(e) => setCalHhDraft(e.target.value)}
+                    aria-label="Hours"
+                    placeholder="0"
+                    autoFocus
+                  />
+                  <span className="mini-hhmm-colon">:</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    max="59"
+                    className="mini-hhmm-input"
+                    value={calMmDraft}
+                    onChange={(e) => setCalMmDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        if (calHhDraft.trim() === '' && calMmDraft.trim() === '') {
+                          onSetDayValue(calPopupKey, habit.id, undefined);
+                          setCalPopupKey(null);
+                          return;
+                        }
+                        const hh = Math.max(0, parseInt(calHhDraft || '0', 10) || 0);
+                        const mm = Math.max(0, parseInt(calMmDraft || '0', 10) || 0);
+                        const hours = Math.round(((hh * 60 + mm) / 60) * 10000) / 10000;
+                        onSetDayValue(calPopupKey, habit.id, hours);
+                        setCalPopupKey(null);
                       }
+                    }}
+                    aria-label="Minutes"
+                    placeholder="00"
+                  />
+                </div>
+              ) : (
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step={habit.kind === 'sc' ? '1' : 'any'}
+                  min="0"
+                  className="mini-num-input"
+                  value={calNumDraft}
+                  onChange={(e) => setCalNumDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const trimmed = calNumDraft.trim();
+                      if (trimmed === '') {
+                        onSetDayValue(calPopupKey, habit.id, undefined);
+                      } else {
+                        const parsed = parseFloat(trimmed);
+                        if (!Number.isNaN(parsed)) {
+                          onSetDayValue(
+                            calPopupKey,
+                            habit.id,
+                            habit.kind === 'sc' ? Math.max(0, Math.round(parsed)) : Math.max(0, parsed)
+                          );
+                        }
+                      }
+                      setCalPopupKey(null);
                     }
-                    setCalPopupKey(null);
-                  }
-                }}
-                autoFocus
-                aria-label="Value"
-              />
+                  }}
+                  autoFocus
+                  aria-label="Value"
+                />
+              )}
               <button
                 type="button"
                 className="mini-bar-btn"
                 onClick={() => {
+                  if (isHHMMUnit(habit.unit)) {
+                    if (calHhDraft.trim() === '' && calMmDraft.trim() === '') {
+                      onSetDayValue(calPopupKey, habit.id, undefined);
+                      setCalPopupKey(null);
+                      return;
+                    }
+                    const hh = Math.max(0, parseInt(calHhDraft || '0', 10) || 0);
+                    const mm = Math.max(0, parseInt(calMmDraft || '0', 10) || 0);
+                    const hours = Math.round(((hh * 60 + mm) / 60) * 10000) / 10000;
+                    onSetDayValue(calPopupKey, habit.id, hours);
+                    setCalPopupKey(null);
+                    return;
+                  }
                   const trimmed = calNumDraft.trim();
                   if (trimmed === '') {
                     onSetDayValue(calPopupKey, habit.id, undefined);
@@ -923,6 +989,19 @@ export function HabitDetailView({
                 onClick={() => setCalPopupKey(null)}
               >
                 SKIP
+              </button>
+              <button
+                type="button"
+                className="mini-bar-btn"
+                style={{ flex: '0 0 40px', color: 'var(--bad-ink)' }}
+                title="Clear entry"
+                aria-label="Clear entry"
+                onClick={() => {
+                  onSetDayValue(calPopupKey, habit.id, undefined);
+                  setCalPopupKey(null);
+                }}
+              >
+                <X size={17} strokeWidth={2.5} />
               </button>
             </div>
           </div>

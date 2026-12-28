@@ -3,8 +3,10 @@ import {
   Habit,
   MONTHS,
   StatusTier,
+  formatHHMM,
   formatNumber,
   getMonthlyStatus,
+  isHHMMUnit,
   isMaxHabit,
   isNumericHabit,
 } from '../data/habits';
@@ -98,7 +100,7 @@ export function MonthsTable({ habits, store, dayStore, onSelectHabit, onOpenAddH
           )}
         </div>
       ) : (
-      <div className="table-scroll" onScroll={handleScroll}>
+      <div className="table-scroll months-grid" onScroll={handleScroll}>
         <table>
           <thead>
             <tr>
@@ -161,7 +163,11 @@ export function MonthsTable({ habits, store, dayStore, onSelectHabit, onOpenAddH
                     const tl = tierColorVars(rStatus);
                     const br = tierColorVars(dStatus);
                     const tlText =
-                      habit.kind === 'sc' ? `${formatNumber(totalTimes)}R` : `${formatNumber(sum)}`;
+                      habit.kind === 'sc'
+                        ? `${formatNumber(totalTimes)}R`
+                        : isHHMMUnit(habit.unit)
+                        ? formatHHMM(sum)
+                        : `${formatNumber(sum)}`;
                     const brText = `${daysMet}D`;
 
                     return (
@@ -202,6 +208,8 @@ export function MonthsTable({ habits, store, dayStore, onSelectHabit, onOpenAddH
                       {anyMonth
                         ? habit.kind === 'sc'
                           ? formatNumber(totalTimes)
+                          : isHHMMUnit(habit.unit)
+                          ? formatHHMM(sum)
                           : formatNumber(sum)
                         : '–'}
                     </td>

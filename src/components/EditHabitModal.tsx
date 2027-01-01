@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Check, X } from 'lucide-react';
 import {
   GoalDirection,
   Habit,
@@ -12,6 +11,8 @@ import {
   isNumericHabit,
   parseHHMMInput,
 } from '../data/habits';
+import { DaysPerWeekField, HabitIdentityFields } from './HabitFormFields';
+import { BottomSheet, Segmented } from './ui';
 
 interface EditHabitModalProps {
   habit: Habit | null;
@@ -19,18 +20,16 @@ interface EditHabitModalProps {
   onSave: (updated: Habit) => void;
 }
 
-const COLOR_SWATCHES = [
-  '#0f766e',
-  '#047857',
-  '#1d4ed8',
-  '#7c3aed',
-  '#b45309',
-  '#c2410c',
-  '#dc2626',
-  '#4d7c0f',
-];
-
 const UNIT_SUGGESTIONS = ['Time', 'HH:MM', 'hrs', 'pages', 'reps'];
+const PERIODS = [
+  ['day', 'Daily'],
+  ['week', 'Weekly'],
+  ['month', 'Monthly'],
+] as const;
+const DIRECTIONS = [
+  ['min', 'At least'],
+  ['max', 'At most'],
+] as const;
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
 const DAY_SHORT_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
@@ -94,15 +93,6 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
     setError('');
   }, [habit]);
 
-  useEffect(() => {
-    if (!habit) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [habit, onClose]);
-
   if (!habit) return null;
 
   const isMeasurable = isNumericHabit(habit) || habit.kind === 'sc';
@@ -143,77 +133,34 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
       unit: isMeasurable ? unit.trim() || 'Time' : undefined,
       direction: isMeasurable ? direction : undefined,
       targetValue: isMeasurable ? parsedGoal : undefined,
-      targetPeriod,
+      targetPeriod: isMeasurable ? targetPeriod : computedWeeklyGoal === 7 ? 'day' : 'week',
       question: undefined,
       reminderTime: reminderTime.trim() || undefined,
       reminderDays: reminderTime.trim() ? formatReminderDays(selectedDays) : undefined,
       notes: isMeasurable ? notes.trim() || undefined : undefined,
-      okThreshold: Number.isNaN(parsedOk) ? undefined : parsedOk,
-      midThreshold: Number.isNaN(parsedMid) ? undefined : parsedMid,
+      // Left at the default: keep following the goal instead of freezing the old number.
+      okThreshold:
+        Number.isNaN(parsedOk) || parsedOk === habit.goal ? undefined : parsedOk,
+      midThreshold:
+        Number.isNaN(parsedMid) || parsedMid === getDefaultMidThreshold(habit)
+          ? undefined
+          : parsedMid,
       showSplitBox: isMeasurable ? showSplitBox : undefined,
     });
     onClose();
   };
 
   return (
-    <div
-      className="sheet-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Edit habit"
-    >
-      <div className="loop-popup add-habit-modal" style={{ maxHeight: '90vh', overflowY: 'auto' }}>
-        <div className="add-habit-head">
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Edit habit</h2>
-          <button type="button" className="btn btn-icon" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="add-habit-form">
-          <div style={{ display: 'grid', gridTemplateColumns: '64px 1fr', gap: 10 }}>
-            <label className="field">
-              <span>Icon</span>
-              <input
-                type="text"
-                value={emoji}
-                onChange={(e) => setEmoji(e.target.value)}
-                aria-label="Habit emoji icon"
-                style={{ textAlign: 'center', fontSize: 20, padding: 0 }}
-                maxLength={4}
-              />
-            </label>
-            <label className="field">
-              <span>Name</span>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={32}
-              />
-            </label>
-          </div>
-
-          <div className="field">
-            <span>Color</span>
-            <div className="color-row">
-              {COLOR_SWATCHES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className={`color-dot ${color === c ? 'active' : ''}`}
-                  style={{ backgroundColor: c }}
-                  onClick={() => setColor(c)}
-                  aria-label={`Color ${c}`}
-                >
-                  {color === c && <Check size={14} color="#fff" strokeWidth={3} />}
-                </button>
-              ))}
-            </div>
-          </div>
+    <BottomSheet open onClose={onClose} title="Edit habit">
+      <form onSubmit={handleSubmit} className="sheet-form">
+          <HabitIdentityFields
+            name={name}
+            emoji={emoji}
+            color={color}
+            onName={setName}
+            onEmoji={setEmoji}
+            onColor={setColor}
+          />
 
           {isMeasurable ? (
             <>
@@ -226,13 +173,12 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
                   onChange={(e) => setUnit(e.target.value)}
                   maxLength={14}
                 />
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6, marginTop: 4 }}>
+                <div className="choice-row five">
                   {UNIT_SUGGESTIONS.map((u) => (
                     <button
                       key={u}
                       type="button"
-                      className={`preset-btn ${unit === u ? 'active' : ''}`}
-                      style={{ padding: '7px 6px' }}
+                      className={`choice ${unit === u ? 'active' : ''}`}
                       onClick={() => setUnit(u)}
                     >
                       {u}
@@ -254,91 +200,30 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
               </label>
 
               <div className="field">
-                <span>Frequency</span>
-                <div className="seg-toggle" style={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)' }}>
-                  {(
-                    [
-                      ['day', 'Every day'],
-                      ['week', 'Every week'],
-                      ['month', 'Every month'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      className={targetPeriod === val ? 'active' : ''}
-                      style={{ padding: '8px 4px' }}
-                      onClick={() => setTargetPeriod(val)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <span>How often</span>
+                <Segmented
+                  options={PERIODS}
+                  value={targetPeriod}
+                  onChange={setTargetPeriod}
+                  label="How often"
+                />
               </div>
 
               <div className="field">
-                <span>Target Type</span>
-                <div className="seg-toggle" style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
-                  <button
-                    type="button"
-                    className={direction === 'min' ? 'active' : ''}
-                    style={{ padding: '8px 4px' }}
-                    onClick={() => setDirection('min')}
-                  >
-                    At least (≥)
-                  </button>
-                  <button
-                    type="button"
-                    className={direction === 'max' ? 'active' : ''}
-                    style={{ padding: '8px 4px' }}
-                    onClick={() => setDirection('max')}
-                  >
-                    At most (≤)
-                  </button>
-                </div>
+                <span>Goal</span>
+                <Segmented
+                  options={DIRECTIONS}
+                  value={direction}
+                  onChange={setDirection}
+                  label="Goal type"
+                />
               </div>
             </>
           ) : (
-            <>
-              <div className="field">
-                <span>Frequency</span>
-                <div className="seg-toggle" style={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)' }}>
-                  {(
-                    [
-                      ['day', 'Every day'],
-                      ['week', 'Every week'],
-                      ['month', 'Every month'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      className={targetPeriod === val ? 'active' : ''}
-                      style={{ padding: '8px 4px' }}
-                      onClick={() => setTargetPeriod(val)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="field">
-                <span>Weekly Goal (days per week)</span>
-                <div className="goal-days-row">
-                  {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      className={`preset-btn ${Number(goal) === d ? 'active' : ''}`}
-                      onClick={() => setGoal(String(d))}
-                    >
-                      {d}d
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </>
+            <DaysPerWeekField
+              days={Math.min(7, Math.max(1, Math.round(Number(goal)) || 7))}
+              onChange={(d) => setGoal(String(d))}
+            />
           )}
 
           <label className="field">
@@ -347,22 +232,13 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
               type="time"
               value={reminderTime}
               onChange={(e) => setReminderTime(e.target.value)}
-              style={{
-                height: 40,
-                padding: '0 10px',
-                border: '1px solid var(--line)',
-                borderRadius: 'var(--radius-sm)',
-                background: 'var(--bg)',
-                color: 'var(--ink)',
-                font: 'inherit',
-              }}
             />
           </label>
 
           <div className="field">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--dim)', textTransform: 'uppercase' }}>
-                {selectedDays.length === 7 ? 'Daily' : formatReminderDays(selectedDays)}
+              <span className="field-label">
+                Reminder days
               </span>
               <label
                 style={{
@@ -385,15 +261,14 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
                 Daily
               </label>
             </div>
-            <div className="goal-days-row" style={{ marginTop: 4 }}>
+            <div className="choice-row seven">
               {DAY_LETTERS.map((letter, idx) => {
                 const active = selectedDays.includes(idx);
                 return (
                   <button
                     key={`${letter}-${idx}`}
                     type="button"
-                    className={`preset-btn ${active ? 'active' : ''}`}
-                    style={{ height: 38, fontSize: 14 }}
+                    className={`choice ${active ? 'active' : ''}`}
                     onClick={() => {
                       setSelectedDays((prev) =>
                         prev.includes(idx)
@@ -411,9 +286,11 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
             </div>
           </div>
 
+          <details className="advanced">
+          <summary>Advanced</summary>
           <div className="field">
             <span>Weekly Colors ({isMaxHabit(habit) ? '≤ max' : '≥ min'})</span>
-            <div className="measurable-row">
+            <div className="two-col">
               <label className="field">
                 <span style={{ color: 'var(--ok-ink)' }}>Green (Goal Met)</span>
                 <input
@@ -436,7 +313,7 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
               </label>
             </div>
             <span style={{ fontSize: 11, color: 'var(--dim)', textTransform: 'none', fontWeight: 500 }}>
-              Values beyond Blue are shown in Red in the Weeks table.
+              Values beyond Blue are shown in red in Statistics → History.
             </span>
           </div>
 
@@ -456,7 +333,7 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
               <div>
                 <div style={{ fontSize: 13, fontWeight: 700 }}>Split Box (Total / Days)</div>
                 <div style={{ fontSize: 11, color: 'var(--dim)' }}>
-                  Show diagonal R &amp; D split in Weeks &amp; Months
+                  Show total and days met together in History
                 </div>
               </div>
               <input
@@ -467,6 +344,8 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
               />
             </label>
           )}
+
+          </details>
 
           {isMeasurable && (
             <label className="field">
@@ -483,16 +362,15 @@ export function EditHabitModal({ habit, onClose, onSave }: EditHabitModalProps) 
 
           {error && <div className="status-msg error">{error}</div>}
 
-          <div className="btn-row" style={{ marginTop: 4 }}>
+          <div className="sheet-actions sticky">
             <button type="button" className="btn" onClick={onClose}>
               Cancel
             </button>
             <button type="submit" className="btn btn-primary">
-              Save
+              Save changes
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </BottomSheet>
   );
 }

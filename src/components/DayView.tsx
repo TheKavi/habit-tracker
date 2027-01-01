@@ -1,31 +1,27 @@
-import { useEffect, useRef, useState } from 'react';
-import { Check, Minus, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Check, X } from 'lucide-react';
 import {
   Habit,
   MONTHS,
   formatHHMM,
   formatNumber,
   isHHMMUnit,
-  isMaxHabit,
   isNumericHabit,
-  splitHHMM,
 } from '../data/habits';
 import { DAY_NAMES, getTodayDate } from '../utils/dates';
 import { DAY_SKIP, DayNotesStore, DayStore, toDateKey } from '../utils/dayStorage';
-import { HabitStore } from '../utils/storage';
+import { isDayDone } from '../utils/metrics';
+import { EntrySheet } from './EntrySheet';
+import { habitColor } from './ui';
 
 interface DayViewProps {
   habits: Habit[];
-  selectedDateKey: string;
-  onSelectDateKey: (dateKey: string) => void;
   dayStore: DayStore;
   dayNotes: DayNotesStore;
-  habitStore: HabitStore;
   onSetDayValue: (dateKey: string, habitId: string, value: number | undefined) => void;
   onSetDayNote: (dateKey: string, habitId: string, note: string) => void;
   onSelectHabit: (habitId: string) => void;
   onReorderHabits: (nextHabits: Habit[]) => void;
-  onOpenAddHabit?: () => void;
 }
 
 export function DayView({
@@ -36,13 +32,9 @@ export function DayView({
   onSetDayNote,
   onSelectHabit,
   onReorderHabits,
-  onOpenAddHabit,
 }: DayViewProps) {
   const [dayCount, setDayCount] = useState(60);
   const [popup, setPopup] = useState<{ habitId: string; dateKey: string } | null>(null);
-  const [numDraft, setNumDraft] = useState('');
-  const [hhDraft, setHhDraft] = useState('0');
-  const [mmDraft, setMmDraft] = useState('00');
   const [draggingId, setDraggingId] = useState<string | null>(null);
 
   const pressTimerRef = useRef<number | null>(null);
@@ -54,25 +46,6 @@ export function DayView({
   const dragIndexRef = useRef(-1);
   const habitsRef = useRef(habits);
   habitsRef.current = habits;
-
-  useEffect(() => {
-    if (!popup) return;
-    const val = dayStore[popup.dateKey]?.[popup.habitId];
-    const h = habitsRef.current.find((item) => item.id === popup.habitId);
-    if (h && isHHMMUnit(h.unit)) {
-      const { hh, mm } = splitHHMM(val !== undefined && val !== DAY_SKIP ? val : 0);
-      setHhDraft(hh);
-      setMmDraft(mm);
-    } else {
-      setNumDraft(val !== undefined && val !== DAY_SKIP ? String(val) : '0');
-    }
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPopup(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [popup, dayStore]);
 
   const today = getTodayDate();
   const todayKey = toDateKey(today);
@@ -195,7 +168,7 @@ export function DayView({
   const renderCellContent = (habit: Habit, val: number | undefined) => {
     if (val === DAY_SKIP) {
       return (
-        <span className="loop-skip" style={{ color: habit.color, opacity: 1 }} title="Skipped">
+        <span className="loop-skip" style={{ color: 'var(--hc)', opacity: 1 }} title="Skipped">
           –
         </span>
       );
@@ -205,21 +178,9 @@ export function DayView({
       if (val === undefined) {
         return <X size={15} strokeWidth={2.5} className="loop-cross" />;
       }
-      const dailyTarget =
-        habit.targetPeriod === 'day' && habit.targetValue !== undefined
-          ? habit.targetValue
-          : habit.kind === 'sc'
-          ? habit.targetValue ?? 0
-          : habit.goal / 7;
-      const isMax =
-        habit.kind === 'sc'
-          ? habit.direction
-            ? habit.direction === 'max'
-            : true
-          : isMaxHabit(habit);
-      const onTrack = isMax ? val <= dailyTarget : val >= dailyTarget;
+      const onTrack = isDayDone(habit, val);
       return (
-        <span className="loop-num" style={{ color: onTrack ? habit.color : 'var(--dim)' }}>
+        <span className="loop-num" style={{ color: onTrack ? 'var(--hc)' : 'var(--dim)' }}>
           <b>{isHHMMUnit(habit.unit) ? formatHHMM(val) : formatNumber(val)}</b>
           <small>{habit.unit || (habit.kind === 'sc' ? 'Time' : 'hrs')}</small>
         </span>
@@ -227,59 +188,14 @@ export function DayView({
     }
 
     if (val === 1) {
-      return <Check size={25} strokeWidth={3.25} style={{ color: habit.color }} />;
+      return <Check size={25} strokeWidth={3.25} style={{ color: 'var(--hc)' }} />;
     }
     return <X size={16} strokeWidth={2.5} className="loop-cross" />;
   };
 
   const popupHabit = popup ? habits.find((h) => h.id === popup.habitId) : undefined;
-  const popupVal = popup ? dayStore[popup.dateKey]?.[popup.habitId] : undefined;
-  const popupNote = popup ? dayNotes[popup.dateKey]?.[popup.habitId] || '' : '';
-  const isMeasurablePopup = popupHabit ? popupHabit.kind !== 'standard' : false;
-
-  const saveNumericDraft = () => {
-    if (!popup || !popupHabit) return;
-    if (isHHMMUnit(popupHabit.unit)) {
-      if (hhDraft.trim() === '' && mmDraft.trim() === '') {
-        onSetDayValue(popup.dateKey, popupHabit.id, undefined);
-        setPopup(null);
-        return;
-      }
-      const hh = Math.max(0, parseInt(hhDraft || '0', 10) || 0);
-      const mm = Math.max(0, parseInt(mmDraft || '0', 10) || 0);
-      const hours = Math.round(((hh * 60 + mm) / 60) * 10000) / 10000;
-      onSetDayValue(popup.dateKey, popupHabit.id, hours);
-      setPopup(null);
-      return;
-    }
-    const trimmed = numDraft.trim();
-    if (trimmed === '') {
-      onSetDayValue(popup.dateKey, popupHabit.id, undefined);
-    } else {
-      const parsed = parseFloat(trimmed);
-      if (!Number.isNaN(parsed)) {
-        onSetDayValue(
-          popup.dateKey,
-          popupHabit.id,
-          popupHabit.kind === 'sc' ? Math.max(0, Math.round(parsed)) : Math.max(0, parsed)
-        );
-      }
-    }
-    setPopup(null);
-  };
-
   return (
     <section aria-label="Loop-style Daily Grid">
-      {habits.length === 0 ? (
-        <div className="empty-state">
-          <p>No habits yet. Create your first habit to start tracking daily progress.</p>
-          {onOpenAddHabit && (
-            <button type="button" className="btn btn-primary" onClick={onOpenAddHabit}>
-              + Add New Habit
-            </button>
-          )}
-        </div>
-      ) : (
         <div className="table-scroll loop-grid" onScroll={handleScroll}>
         <table>
           <thead>
@@ -299,7 +215,11 @@ export function DayView({
           </thead>
           <tbody>
             {habits.map((habit, idx) => (
-              <tr key={habit.id} className={draggingId === habit.id ? 'dragging-row' : ''}>
+              <tr
+                key={habit.id}
+                className={draggingId === habit.id ? 'dragging-row' : ''}
+                style={habitColor(habit.color)}
+              >
                 <td
                   title={`Tap for ${habit.name} details · Hold & drag to reorder`}
                   className="clickable-habit"
@@ -352,151 +272,18 @@ export function DayView({
           </tbody>
         </table>
       </div>
-      )}
 
       {popup && popupHabit && (
-        <div
-          className="mini-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPopup(null);
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Mark ${popupHabit.name}`}
-        >
-          <div className="mini-dialog">
-            <textarea
-              className="mini-notes"
-              placeholder="Notes"
-              value={popupNote}
-              onChange={(e) => onSetDayNote(popup.dateKey, popupHabit.id, e.target.value)}
-              aria-label="Notes"
-            />
-
-            {isMeasurablePopup ? (
-              <div className="mini-bar">
-                {isHHMMUnit(popupHabit.unit) ? (
-                  <div className="mini-hhmm">
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min="0"
-                      className="mini-hhmm-input"
-                      value={hhDraft}
-                      onChange={(e) => setHhDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') saveNumericDraft();
-                      }}
-                      aria-label="Hours"
-                      placeholder="0"
-                      autoFocus
-                    />
-                    <span className="mini-hhmm-colon">:</span>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min="0"
-                      max="59"
-                      className="mini-hhmm-input"
-                      value={mmDraft}
-                      onChange={(e) => setMmDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') saveNumericDraft();
-                      }}
-                      aria-label="Minutes"
-                      placeholder="00"
-                    />
-                  </div>
-                ) : (
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step={popupHabit.kind === 'sc' ? '1' : 'any'}
-                    min="0"
-                    className="mini-num-input"
-                    value={numDraft}
-                    onChange={(e) => setNumDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveNumericDraft();
-                    }}
-                    autoFocus
-                    aria-label="Value"
-                  />
-                )}
-                <button type="button" className="mini-bar-btn" onClick={saveNumericDraft}>
-                  SAVE
-                </button>
-                <button
-                  type="button"
-                  className="mini-bar-btn"
-                  onClick={() => setPopup(null)}
-                >
-                  SKIP
-                </button>
-                <button
-                  type="button"
-                  className="mini-bar-btn"
-                  style={{ flex: '0 0 40px', color: 'var(--bad-ink)' }}
-                  title="Clear entry"
-                  aria-label="Clear entry"
-                  onClick={() => {
-                    onSetDayValue(popup.dateKey, popupHabit.id, undefined);
-                    setPopup(null);
-                  }}
-                >
-                  <X size={17} strokeWidth={2.5} />
-                </button>
-              </div>
-            ) : (
-              <div className="mini-bar">
-                <button
-                  type="button"
-                  className="mini-bar-btn"
-                  onClick={() => {
-                    onSetDayValue(popup.dateKey, popupHabit.id, 1);
-                    setPopup(null);
-                  }}
-                  title="Tick"
-                  aria-label="Tick"
-                >
-                  <Check
-                    size={20}
-                    strokeWidth={3}
-                    style={{ color: popupVal === 1 ? popupHabit.color : 'var(--ink)' }}
-                  />
-                </button>
-                <button
-                  type="button"
-                  className="mini-bar-btn"
-                  onClick={() => {
-                    onSetDayValue(popup.dateKey, popupHabit.id, DAY_SKIP);
-                    setPopup(null);
-                  }}
-                  title="Skip"
-                  aria-label="Skip"
-                >
-                  <Minus
-                    size={20}
-                    strokeWidth={3}
-                    style={{ color: popupVal === DAY_SKIP ? popupHabit.color : 'var(--ink)' }}
-                  />
-                </button>
-                <button
-                  type="button"
-                  className="mini-bar-btn"
-                  onClick={() => {
-                    onSetDayValue(popup.dateKey, popupHabit.id, undefined);
-                    setPopup(null);
-                  }}
-                  title="Cross"
-                  aria-label="Cross"
-                >
-                  <X size={20} strokeWidth={2.5} />
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+        <EntrySheet
+          key={`${popup.habitId}-${popup.dateKey}`}
+          habit={popupHabit}
+          dateKey={popup.dateKey}
+          value={dayStore[popup.dateKey]?.[popup.habitId]}
+          note={dayNotes[popup.dateKey]?.[popup.habitId] || ''}
+          onSetValue={(v) => onSetDayValue(popup.dateKey, popupHabit.id, v)}
+          onSetNote={(n) => onSetDayNote(popup.dateKey, popupHabit.id, n)}
+          onClose={() => setPopup(null)}
+        />
       )}
     </section>
   );

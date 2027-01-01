@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Lock, LogIn, UserPlus } from 'lucide-react';
+import { LogIn, UserPlus } from 'lucide-react';
 import { supabaseLogin, supabaseRegister } from '../utils/supabase';
 
 interface AuthScreenProps {
@@ -36,7 +36,7 @@ export function AuthScreen({ onAuth }: AuthScreenProps) {
     <div className="auth-shell">
       <div className="auth-card">
         <div className="auth-head">
-          <Lock size={26} style={{ color: 'var(--acc)' }} />
+          <img src="./app-icon.png" alt="" width={64} height={64} />
           <h1>Habit Loop</h1>
           <p>
             {mode === 'register'
@@ -45,19 +45,11 @@ export function AuthScreen({ onAuth }: AuthScreenProps) {
           </p>
         </div>
 
-        <div
-          className="seg-toggle"
-          style={{
-            width: '100%',
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            marginBottom: 16,
-          }}
-        >
+        <div className="segmented" role="group" aria-label="Account">
           <button
             type="button"
             className={mode === 'register' ? 'active' : ''}
-            style={{ padding: '8px 0' }}
+            aria-pressed={mode === 'register'}
             onClick={() => {
               setMode('register');
               setError('');
@@ -68,7 +60,7 @@ export function AuthScreen({ onAuth }: AuthScreenProps) {
           <button
             type="button"
             className={mode === 'login' ? 'active' : ''}
-            style={{ padding: '8px 0' }}
+            aria-pressed={mode === 'login'}
             onClick={() => {
               setMode('login');
               setError('');
@@ -78,7 +70,7 @@ export function AuthScreen({ onAuth }: AuthScreenProps) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="add-habit-form">
+        <form onSubmit={handleSubmit} className="sheet-form">
           <label className="field">
             <span>Username</span>
             <input
@@ -108,7 +100,6 @@ export function AuthScreen({ onAuth }: AuthScreenProps) {
             type="submit"
             className="btn btn-primary"
             disabled={busy}
-            style={{ marginTop: 4, padding: '11px 14px' }}
           >
             {busy ? (
               'Please wait...'

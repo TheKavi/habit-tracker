@@ -19,7 +19,6 @@ interface WeeksGridProps {
   dayStore: DayStore;
   onGoToDay: () => void;
   onSelectHabit: (habitId: string) => void;
-  onOpenAddHabit?: () => void;
 }
 
 function tierColorVars(tier: StatusTier): { bg: string; ink: string } {
@@ -108,7 +107,6 @@ export function WeeksGrid({
   dayStore,
   onGoToDay,
   onSelectHabit,
-  onOpenAddHabit,
 }: WeeksGridProps) {
   const [weekCount, setWeekCount] = useState(56);
   const curWeek = getCurrentWeekIndex();
@@ -124,16 +122,6 @@ export function WeeksGrid({
 
   return (
     <section aria-label="Weekly Habit Grid">
-      {habits.length === 0 ? (
-        <div className="empty-state">
-          <p>No habits yet. Create your first habit to view weekly progress.</p>
-          {onOpenAddHabit && (
-            <button type="button" className="btn btn-primary" onClick={onOpenAddHabit}>
-              + Add New Habit
-            </button>
-          )}
-        </div>
-      ) : (
       <div className="table-scroll" onScroll={handleScroll}>
         <table>
           <thead>
@@ -229,7 +217,6 @@ export function WeeksGrid({
           </tbody>
         </table>
       </div>
-      )}
     </section>
   );
 }

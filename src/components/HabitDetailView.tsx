@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bell, Calendar, Pencil, Target, Trash2, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, Bell, Calendar, Pencil, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   Habit,
   MONTHS,
@@ -8,7 +8,6 @@ import {
   isHHMMUnit,
   isMaxHabit,
   isNumericHabit,
-  splitHHMM,
 } from '../data/habits';
 import {
   DAY_NAMES,
@@ -18,10 +17,14 @@ import {
   getWeekStart,
 } from '../utils/dates';
 import { DAY_SKIP, DayNotesStore, DayStore, toDateKey } from '../utils/dayStorage';
+import { Metrics, addDays, daysBetween, getFrequencyLabel, isDayDone } from '../utils/metrics';
 import { HabitStore } from '../utils/storage';
+import { EntrySheet } from './EntrySheet';
+import { ConfirmSheet, HabitIcon, habitColor } from './ui';
 
 interface HabitDetailViewProps {
   habit: Habit;
+  metrics: Metrics;
   habitStore: HabitStore;
   dayStore: DayStore;
   dayNotes: DayNotesStore;
@@ -30,15 +33,6 @@ interface HabitDetailViewProps {
   onSetDayValue: (dateKey: string, habitId: string, value: number | undefined) => void;
   onSetDayNote: (dateKey: string, habitId: string, note: string) => void;
   onDeleteHabit?: (habitId: string) => void;
-}
-
-function isDayDone(habit: Habit, val: number | undefined): boolean {
-  if (val === undefined || val === DAY_SKIP) return false;
-  if (habit.kind === 'sc') return val === 0;
-  if (isNumericHabit(habit)) {
-    return isMaxHabit(habit) ? val <= habit.goal / 7 : val >= habit.goal / 7;
-  }
-  return val === 1;
 }
 
 interface Streak {
@@ -103,6 +97,7 @@ function computeBestStreaks(habit: Habit, dayStore: DayStore): Streak[] {
 
 export function HabitDetailView({
   habit,
+  metrics,
   habitStore,
   dayStore,
   dayNotes,
@@ -119,9 +114,7 @@ export function HabitDetailView({
   const [calZoom, setCalZoom] = useState(false);
   const [calWeeksCount, setCalWeeksCount] = useState(106);
   const [calPopupKey, setCalPopupKey] = useState<string | null>(null);
-  const [calNumDraft, setCalNumDraft] = useState('0');
-  const [calHhDraft, setCalHhDraft] = useState('0');
-  const [calMmDraft, setCalMmDraft] = useState('00');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const calScrollRef = useRef<HTMLDivElement>(null);
   const calPrevWidthRef = useRef<number | null>(null);
   const calLoadingRef = useRef(false);
@@ -167,15 +160,6 @@ export function HabitDetailView({
       historyScrollRef.current.scrollLeft = historyScrollRef.current.scrollWidth;
     }
   }, [historyMode]);
-
-  useEffect(() => {
-    if (!calPopupKey) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCalPopupKey(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [calPopupKey]);
 
   const curMonth = today.getMonth();
   const curYear = today.getFullYear();
@@ -414,6 +398,7 @@ export function HabitDetailView({
 
   // 5. Best Streaks
   const bestStreaks = computeBestStreaks(habit, dayStore);
+  const last30 = metrics.totals(daysBetween(addDays(today, -29), today), habit);
   const maxStreak = Math.max(1, ...bestStreaks.map((s) => s.length));
 
   // 6. Frequency bubble matrix (7 days x 24 months, current month on the right)
@@ -444,9 +429,9 @@ export function HabitDetailView({
   });
 
   // SVG Score chart geometry
-  const svgW = 560;
+  const svgW = 340;
   const svgH = 184;
-  const padX = 36;
+  const padX = 42;
   const padTop = 18;
   const padBottom = 28;
   const chartW = svgW - padX * 2;
@@ -482,7 +467,7 @@ export function HabitDetailView({
   const scoreGradId = `score-grad-${habit.id.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   return (
-    <section className="detail-view" style={{ '--c': habit.color } as React.CSSProperties}>
+    <section className="detail-view" style={habitColor(habit.color)}>
       <div className="detail-header">
         <div className="detail-header-top">
           <button type="button" className="btn" onClick={onBack}>
@@ -505,12 +490,7 @@ export function HabitDetailView({
                 className="btn btn-icon btn-danger"
                 title="Delete habit"
                 aria-label="Delete habit"
-                onClick={() => {
-                  if (window.confirm(`Delete "${habit.name}"?`)) {
-                    onDeleteHabit(habit.id);
-                    onBack();
-                  }
-                }}
+                onClick={() => setConfirmDelete(true)}
               >
                 <Trash2 size={16} />
               </button>
@@ -519,21 +499,15 @@ export function HabitDetailView({
         </div>
 
         <div className="detail-title">
-          <span className="detail-emoji">{habit.emoji}</span>
+          <HabitIcon habit={habit} />
           <div>
             <h2>{habit.name}</h2>
             <div className="detail-sub">
               <span>
-                <Target size={13} />{' '}
-                {isNumericHabit(habit)
-                  ? `${isMaxHabit(habit) ? '≤' : '≥'} ${habit.goal} ${habit.unit || 'hrs'}/wk`
-                  : `${habit.goal} days/wk`}
+                <Calendar size={13} /> {getFrequencyLabel(habit)}
               </span>
               <span>
-                <Calendar size={13} /> {habit.goal === 7 ? 'Every day' : `${habit.goal}× week`}
-              </span>
-              <span>
-                <Bell size={13} /> {habit.reminderTime ? habit.reminderTime : 'Off'}
+                <Bell size={13} /> {habit.reminderTime ? habit.reminderTime : 'No reminder'}
               </span>
             </div>
             {habit.question && (
@@ -550,10 +524,25 @@ export function HabitDetailView({
         </div>
       </div>
 
+      <div className="stat-tiles">
+        <div className="stat-tile">
+          <b>{metrics.habitStreak(habit)}d</b>
+          <span>Current streak</span>
+        </div>
+        <div className="stat-tile">
+          <b>{metrics.longestHabitStreak(habit)}d</b>
+          <span>Best streak</span>
+        </div>
+        <div className="stat-tile">
+          <b>{last30.pct === null ? '–' : `${last30.pct}%`}</b>
+          <span>Last 30 days</span>
+        </div>
+      </div>
+
       {/* Target (for Measurable, YouTube, and Self Control habits) */}
       {showTargetCard && (
         <div className="detail-card">
-          <h3 style={{ color: habit.color }}>Target</h3>
+          <h3>Target</h3>
           <div className="target-list">
             {targetRows.map((row) => {
               const pct =
@@ -568,7 +557,8 @@ export function HabitDetailView({
                       className="target-bar-fill"
                       style={{
                         width: `${Math.max(row.val > 0 ? 10 : 0, pct)}%`,
-                        backgroundColor: habit.color,
+                        backgroundColor: row.val > 0 ? 'var(--hc)' : 'transparent',
+                        color: row.val > 0 ? undefined : 'var(--dim)',
                       }}
                     >
                       <span>{isHHMMUnit(habit.unit) ? formatHHMM(row.val) : row.val}</span>
@@ -584,7 +574,7 @@ export function HabitDetailView({
       {/* Score Line Chart */}
       <div className="detail-card">
         <div className="detail-card-head">
-          <h3 style={{ color: habit.color }}>Score</h3>
+          <h3>Score</h3>
           <div className="seg-toggle">
             {(['day', 'week', 'month', 'quarter', 'year'] as const).map((m) => (
               <button
@@ -611,8 +601,8 @@ export function HabitDetailView({
           >
             <defs>
               <linearGradient id={scoreGradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={habit.color} stopOpacity="0.28" />
-                <stop offset="100%" stopColor={habit.color} stopOpacity="0.01" />
+                <stop offset="0%" stopColor="var(--hc)" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="var(--hc)" stopOpacity="0.01" />
               </linearGradient>
             </defs>
             {[0, 25, 50, 75, 100].map((tick) => {
@@ -628,7 +618,7 @@ export function HabitDetailView({
                     strokeWidth="1"
                     strokeDasharray={tick === 0 ? undefined : '3 4'}
                   />
-                  <text x={padX - 6} y={y + 4} textAnchor="end" fontSize="11" fill="var(--dim)">
+                  <text x={padX - 6} y={y + 4} textAnchor="end" fontSize="12" fill="var(--dim)">
                     {tick}%
                   </text>
                 </g>
@@ -640,7 +630,7 @@ export function HabitDetailView({
                 y1={padTop}
                 x2={highlightedPt.x}
                 y2={baseY}
-                stroke={habit.color}
+                stroke="var(--hc)"
                 strokeOpacity="0.3"
                 strokeWidth="1.5"
                 strokeDasharray="3 3"
@@ -651,7 +641,7 @@ export function HabitDetailView({
               <path
                 d={scoreLinePath}
                 fill="none"
-                stroke={habit.color}
+                stroke="var(--hc)"
                 strokeWidth="2.75"
                 strokeLinejoin="round"
                 strokeLinecap="round"
@@ -673,7 +663,7 @@ export function HabitDetailView({
                       cx={pt.x}
                       cy={pt.y}
                       r="8"
-                      fill={habit.color}
+                      fill="var(--hc)"
                       fillOpacity="0.22"
                     />
                   )}
@@ -681,8 +671,8 @@ export function HabitDetailView({
                     cx={pt.x}
                     cy={pt.y}
                     r={isHighlighted ? 5 : 3.5}
-                    fill={isHighlighted ? habit.color : 'var(--card)'}
-                    stroke={habit.color}
+                    fill={isHighlighted ? 'var(--hc)' : 'var(--card)'}
+                    stroke="var(--hc)"
                     strokeWidth={isHighlighted ? 2 : 2.25}
                   />
                   {(i % step === 0 || i === scoreCoords.length - 1) && (
@@ -690,7 +680,7 @@ export function HabitDetailView({
                       x={pt.x}
                       y={svgH - 6}
                       textAnchor="middle"
-                      fontSize="11"
+                      fontSize="12"
                       fontWeight={isHighlighted ? 700 : 500}
                       fill={isHighlighted ? 'var(--ink)' : 'var(--dim)'}
                     >
@@ -707,7 +697,7 @@ export function HabitDetailView({
       {/* History Bar Chart */}
       <div className="detail-card">
         <div className="detail-card-head">
-          <h3 style={{ color: habit.color }}>History</h3>
+          <h3>History</h3>
           <div className="seg-toggle">
             {(['day', 'week', 'month', 'quarter', 'year'] as const).map((m) => (
               <button
@@ -732,7 +722,7 @@ export function HabitDetailView({
                     className="hbar-fill"
                     style={{
                       height: `${hPct}%`,
-                      backgroundColor: habit.color,
+                      backgroundColor: 'var(--hc)',
                     }}
                   />
                 </div>
@@ -746,11 +736,10 @@ export function HabitDetailView({
       {/* Calendar Heatmap */}
       <div className="detail-card">
         <div className="detail-card-head">
-          <h3 style={{ color: habit.color }}>Calendar</h3>
+          <h3>Calendar</h3>
           <button
             type="button"
             className="btn btn-icon"
-            style={{ width: 32, height: 32, padding: 0 }}
             onClick={() => setCalZoom((z) => !z)}
             title={calZoom ? 'Zoom out calendar' : 'Zoom in calendar'}
             aria-label={calZoom ? 'Zoom out calendar' : 'Zoom in calendar'}
@@ -796,13 +785,6 @@ export function HabitDetailView({
                   const cycleCalendarDay = () => {
                     if (isFuture) return;
                     if (habit.kind !== 'standard') {
-                      if (isHHMMUnit(habit.unit)) {
-                        const { hh, mm } = splitHHMM(val !== undefined && val !== DAY_SKIP ? val : 0);
-                        setCalHhDraft(hh);
-                        setCalMmDraft(mm);
-                      } else {
-                        setCalNumDraft(val !== undefined && val !== DAY_SKIP ? String(val) : '0');
-                      }
                       setCalPopupKey(key);
                       return;
                     }
@@ -823,11 +805,11 @@ export function HabitDetailView({
                       } ${isToday ? 'today' : ''} ${calEdit && !isFuture ? 'editable' : ''}`}
                       style={
                         done
-                          ? { backgroundColor: habit.color }
+                          ? { backgroundColor: 'var(--hc)' }
                           : skipped
                           ? {
-                              backgroundImage: `repeating-linear-gradient(45deg, ${habit.color}55, ${habit.color}55 4px, transparent 4px, transparent 8px)`,
-                              borderColor: habit.color,
+                              backgroundImage: `repeating-linear-gradient(45deg, var(--hc-soft), var(--hc-soft) 4px, transparent 4px, transparent 8px)`,
+                              borderColor: 'var(--hc)',
                             }
                           : undefined
                       }
@@ -850,170 +832,46 @@ export function HabitDetailView({
           <button
             type="button"
             className={`btn ${calEdit ? 'btn-primary' : ''}`}
-            style={{ padding: '6px 18px', fontSize: 12, letterSpacing: '0.06em' }}
             onClick={() => setCalEdit((v) => !v)}
           >
-            {calEdit ? 'DONE' : 'EDIT'}
+            {calEdit ? 'Done editing' : 'Edit days'}
           </button>
         </div>
       </div>
 
       {calPopupKey && (
-        <div
-          className="mini-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setCalPopupKey(null);
+        <EntrySheet
+          key={calPopupKey}
+          habit={habit}
+          dateKey={calPopupKey}
+          value={dayStore[calPopupKey]?.[habit.id]}
+          note={dayNotes[calPopupKey]?.[habit.id] || ''}
+          onSetValue={(v) => onSetDayValue(calPopupKey, habit.id, v)}
+          onSetNote={(n) => onSetDayNote(calPopupKey, habit.id, n)}
+          onClose={() => setCalPopupKey(null)}
+        />
+      )}
+
+      {onDeleteHabit && (
+        <ConfirmSheet
+          open={confirmDelete}
+          title="Delete habit?"
+          text={`"${habit.name}" will be removed from your habits and statistics.`}
+          confirmLabel="Delete"
+          onConfirm={() => {
+            onDeleteHabit(habit.id);
+            onBack();
           }}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Enter ${habit.name}`}
-        >
-          <div className="mini-dialog">
-            <textarea
-              className="mini-notes"
-              placeholder="Notes"
-              value={dayNotes[calPopupKey]?.[habit.id] || ''}
-              onChange={(e) => onSetDayNote(calPopupKey, habit.id, e.target.value)}
-              aria-label="Notes"
-            />
-            <div className="mini-bar">
-              {isHHMMUnit(habit.unit) ? (
-                <div className="mini-hhmm">
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min="0"
-                    className="mini-hhmm-input"
-                    value={calHhDraft}
-                    onChange={(e) => setCalHhDraft(e.target.value)}
-                    aria-label="Hours"
-                    placeholder="0"
-                    autoFocus
-                  />
-                  <span className="mini-hhmm-colon">:</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min="0"
-                    max="59"
-                    className="mini-hhmm-input"
-                    value={calMmDraft}
-                    onChange={(e) => setCalMmDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        if (calHhDraft.trim() === '' && calMmDraft.trim() === '') {
-                          onSetDayValue(calPopupKey, habit.id, undefined);
-                          setCalPopupKey(null);
-                          return;
-                        }
-                        const hh = Math.max(0, parseInt(calHhDraft || '0', 10) || 0);
-                        const mm = Math.max(0, parseInt(calMmDraft || '0', 10) || 0);
-                        const hours = Math.round(((hh * 60 + mm) / 60) * 10000) / 10000;
-                        onSetDayValue(calPopupKey, habit.id, hours);
-                        setCalPopupKey(null);
-                      }
-                    }}
-                    aria-label="Minutes"
-                    placeholder="00"
-                  />
-                </div>
-              ) : (
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step={habit.kind === 'sc' ? '1' : 'any'}
-                  min="0"
-                  className="mini-num-input"
-                  value={calNumDraft}
-                  onChange={(e) => setCalNumDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      const trimmed = calNumDraft.trim();
-                      if (trimmed === '') {
-                        onSetDayValue(calPopupKey, habit.id, undefined);
-                      } else {
-                        const parsed = parseFloat(trimmed);
-                        if (!Number.isNaN(parsed)) {
-                          onSetDayValue(
-                            calPopupKey,
-                            habit.id,
-                            habit.kind === 'sc' ? Math.max(0, Math.round(parsed)) : Math.max(0, parsed)
-                          );
-                        }
-                      }
-                      setCalPopupKey(null);
-                    }
-                  }}
-                  autoFocus
-                  aria-label="Value"
-                />
-              )}
-              <button
-                type="button"
-                className="mini-bar-btn"
-                onClick={() => {
-                  if (isHHMMUnit(habit.unit)) {
-                    if (calHhDraft.trim() === '' && calMmDraft.trim() === '') {
-                      onSetDayValue(calPopupKey, habit.id, undefined);
-                      setCalPopupKey(null);
-                      return;
-                    }
-                    const hh = Math.max(0, parseInt(calHhDraft || '0', 10) || 0);
-                    const mm = Math.max(0, parseInt(calMmDraft || '0', 10) || 0);
-                    const hours = Math.round(((hh * 60 + mm) / 60) * 10000) / 10000;
-                    onSetDayValue(calPopupKey, habit.id, hours);
-                    setCalPopupKey(null);
-                    return;
-                  }
-                  const trimmed = calNumDraft.trim();
-                  if (trimmed === '') {
-                    onSetDayValue(calPopupKey, habit.id, undefined);
-                  } else {
-                    const parsed = parseFloat(trimmed);
-                    if (!Number.isNaN(parsed)) {
-                      onSetDayValue(
-                        calPopupKey,
-                        habit.id,
-                        habit.kind === 'sc' ? Math.max(0, Math.round(parsed)) : Math.max(0, parsed)
-                      );
-                    }
-                  }
-                  setCalPopupKey(null);
-                }}
-              >
-                SAVE
-              </button>
-              <button
-                type="button"
-                className="mini-bar-btn"
-                onClick={() => setCalPopupKey(null)}
-              >
-                SKIP
-              </button>
-              <button
-                type="button"
-                className="mini-bar-btn"
-                style={{ flex: '0 0 40px', color: 'var(--bad-ink)' }}
-                title="Clear entry"
-                aria-label="Clear entry"
-                onClick={() => {
-                  onSetDayValue(calPopupKey, habit.id, undefined);
-                  setCalPopupKey(null);
-                }}
-              >
-                <X size={17} strokeWidth={2.5} />
-              </button>
-            </div>
-          </div>
-        </div>
+          onClose={() => setConfirmDelete(false)}
+        />
       )}
 
       {/* Best Streaks */}
       <div className="detail-card">
-        <h3 style={{ color: habit.color }}>Best streaks</h3>
+        <h3>Best streaks</h3>
         {bestStreaks.length === 0 ? (
           <p className="note" style={{ margin: 0 }}>
-            Log daily check-ins in the Day tab to build and track your streaks.
+            Check this habit off on Home to start building a streak.
           </p>
         ) : (
           <div className="streaks-list">
@@ -1027,7 +885,7 @@ export function HabitDetailView({
                       className="streak-bar"
                       style={{
                         width: `${widthPct}%`,
-                        backgroundColor: habit.color,
+                        backgroundColor: 'var(--hc)',
                       }}
                     >
                       {s.length}
@@ -1043,7 +901,7 @@ export function HabitDetailView({
 
       {/* Frequency Bubble Matrix */}
       <div className="detail-card">
-        <h3 style={{ color: habit.color }}>Frequency</h3>
+        <h3>Frequency</h3>
         <div className="freq-scroll" ref={freqScrollRef}>
           <table className="freq-table">
             <tbody>
@@ -1060,7 +918,7 @@ export function HabitDetailView({
                             style={{
                               width: size,
                               height: size,
-                              backgroundColor: habit.color,
+                              backgroundColor: 'var(--hc)',
                             }}
                           />
                         ) : (

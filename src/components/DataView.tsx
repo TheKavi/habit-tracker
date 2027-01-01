@@ -1,79 +1,106 @@
-import { LogOut, Moon, Plus, Sun, User } from 'lucide-react';
+import { useState } from 'react';
+import { Cloud, CloudOff, LogOut, Moon, Plus, Sun } from 'lucide-react';
 import { ThemePreference } from '../utils/storage';
+import { ConfirmSheet, PageHeader } from './ui';
 
 interface DataViewProps {
   username: string;
   syncStatus: string;
   theme: ThemePreference;
-  onToggleTheme: () => void;
+  habitCount: number;
+  bestStreak: number;
+  totalDone: number;
+  onSetTheme: (theme: ThemePreference) => void;
   onOpenAddHabit: () => void;
   onLogout: () => void;
 }
+
+const THEMES = [
+  ['light', 'Light', Sun],
+  ['dark', 'Dark', Moon],
+] as const;
 
 export function DataView({
   username,
   syncStatus,
   theme,
-  onToggleTheme,
+  habitCount,
+  bestStreak,
+  totalDone,
+  onSetTheme,
   onOpenAddHabit,
   onLogout,
 }: DataViewProps) {
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const hasSyncProblem = /error|offline/i.test(syncStatus);
+
   return (
-    <section aria-label="Settings" className="data-grid">
-      <div className="panel-card" style={{ gridColumn: '1 / -1' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <User size={20} style={{ color: 'var(--acc)' }} />
-            <div>
-              <div style={{ fontWeight: 800, fontSize: 16 }}>{username}</div>
-              <div style={{ fontSize: 12, color: syncStatus.startsWith('Sync error') ? 'var(--bad-ink)' : 'var(--dim)' }}>
-                Supabase · {syncStatus}
-              </div>
-            </div>
+    <section aria-label="Profile and settings">
+      <PageHeader title="Profile" />
+      <div className="stack">
+        <div className="card profile-card">
+          <span className="avatar" aria-hidden="true">
+            {username.charAt(0).toUpperCase()}
+          </span>
+          <div className="profile-text">
+            <b className="ellipsis">{username}</b>
+            <span className={hasSyncProblem ? 'sync-bad' : ''}>
+              {hasSyncProblem ? <CloudOff size={15} /> : <Cloud size={15} />}
+              {syncStatus}
+            </span>
           </div>
-          <button type="button" className="btn" onClick={onLogout}>
-            <LogOut size={15} /> Log out
+        </div>
+
+        <div className="stat-tiles">
+          <div className="stat-tile">
+            <b>{habitCount}</b>
+            <span>Habits</span>
+          </div>
+          <div className="stat-tile">
+            <b>{bestStreak}d</b>
+            <span>Best streak</span>
+          </div>
+          <div className="stat-tile">
+            <b>{totalDone}</b>
+            <span>Check-ins</span>
+          </div>
+        </div>
+
+        <div className="card">
+          <h2 className="card-title">Appearance</h2>
+          <div className="segmented" role="group" aria-label="Theme">
+            {THEMES.map(([key, label, Icon]) => (
+              <button
+                key={key}
+                type="button"
+                className={theme === key ? 'active' : ''}
+                aria-pressed={theme === key}
+                onClick={() => onSetTheme(key)}
+              >
+                <Icon size={18} /> {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="card menu-list">
+          <button type="button" onClick={onOpenAddHabit}>
+            <Plus size={20} /> Add a new habit
+          </button>
+          <button type="button" className="danger" onClick={() => setConfirmLogout(true)}>
+            <LogOut size={20} /> Log out
           </button>
         </div>
       </div>
 
-      <div className="panel-card">
-        <h2>{theme === 'light' ? <Sun size={18} /> : <Moon size={18} />} Theme</h2>
-        <p className="note" style={{ margin: 0 }}>
-          Switch between Light mode and Pure Black Dark mode.
-        </p>
-        <button type="button" className="btn" onClick={onToggleTheme}>
-          {theme === 'light' ? (
-            <>
-              <Moon size={16} /> Switch to Dark Mode
-            </>
-          ) : (
-            <>
-              <Sun size={16} /> Switch to Light Mode
-            </>
-          )}
-        </button>
-      </div>
-
-      <div className="panel-card">
-        <h2>
-          <Plus size={18} /> Add Habit
-        </h2>
-        <p className="note" style={{ margin: 0 }}>
-          Add a new Yes/No or Measurable habit to your tracker.
-        </p>
-        <button type="button" className="btn btn-primary" onClick={onOpenAddHabit}>
-          <Plus size={16} /> Add New Habit
-        </button>
-      </div>
+      <ConfirmSheet
+        open={confirmLogout}
+        title="Log out?"
+        text="Log in again with the same username to get your synced habits back."
+        confirmLabel="Log out"
+        onConfirm={onLogout}
+        onClose={() => setConfirmLogout(false)}
+      />
     </section>
   );
 }

@@ -26,7 +26,6 @@ interface MonthsTableProps {
   store: HabitStore;
   dayStore: DayStore;
   onSelectHabit: (habitId: string) => void;
-  onOpenAddHabit?: () => void;
 }
 
 function countWeekDaysMetForMonth(habit: Habit, weekIdx: number, dayStore: DayStore): number {
@@ -53,7 +52,7 @@ function countWeekDaysMetForMonth(habit: Habit, weekIdx: number, dayStore: DaySt
   return met;
 }
 
-export function MonthsTable({ habits, store, dayStore, onSelectHabit, onOpenAddHabit }: MonthsTableProps) {
+export function MonthsTable({ habits, store, dayStore, onSelectHabit }: MonthsTableProps) {
   const [monthCount, setMonthCount] = useState(18);
   const today = getTodayDate();
   const curYear = today.getFullYear();
@@ -90,16 +89,6 @@ export function MonthsTable({ habits, store, dayStore, onSelectHabit, onOpenAddH
 
   return (
     <section aria-label="Monthly Totals">
-      {habits.length === 0 ? (
-        <div className="empty-state">
-          <p>No habits yet. Create your first habit to view monthly totals.</p>
-          {onOpenAddHabit && (
-            <button type="button" className="btn btn-primary" onClick={onOpenAddHabit}>
-              + Add New Habit
-            </button>
-          )}
-        </div>
-      ) : (
       <div className="table-scroll months-grid" onScroll={handleScroll}>
         <table>
           <thead>
@@ -220,7 +209,6 @@ export function MonthsTable({ habits, store, dayStore, onSelectHabit, onOpenAddH
           </tbody>
         </table>
       </div>
-      )}
     </section>
   );
 }

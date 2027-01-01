@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  CalendarCheck2,
-  CalendarDays,
-  CalendarRange,
-  Settings,
+  ChartNoAxesColumn,
+  House,
+  ListChecks,
+  UserRound,
 } from 'lucide-react';
 import { DEFAULT_HABITS, Habit } from './data/habits';
 import {
@@ -32,6 +32,17 @@ import {
   saveThemePreference,
 } from './utils/storage';
 import {
+  PendingChanges,
+  PendingEdit,
+  addPending,
+  confirmPending,
+  hasPending,
+  loadPending,
+  mergePending,
+  savePending,
+} from './utils/pendingSync';
+import {
+  CloudHabitData,
   extractDisplayUsername,
   fetchCloudHabits,
   supabase,
@@ -46,14 +57,19 @@ import { AddHabitModal } from './components/AddHabitModal';
 import { EditHabitModal } from './components/EditHabitModal';
 import { HabitDetailView } from './components/HabitDetailView';
 import { AuthScreen } from './components/AuthScreen';
+import { HomeView } from './components/HomeView';
+import { HabitsMode, HabitsView } from './components/HabitsView';
+import { StatsMode, StatsView } from './components/StatsView';
+import { buildMetrics } from './utils/metrics';
+import { useBackClose } from './utils/useBackClose';
 
-type TabKey = 'day' | 'grid' | 'months' | 'data';
+type TabKey = 'home' | 'habits' | 'stats' | 'profile';
 
-const TABS: Array<{ key: TabKey; label: string; icon: typeof CalendarDays }> = [
-  { key: 'day', label: 'Day', icon: CalendarCheck2 },
-  { key: 'grid', label: 'Weeks', icon: CalendarDays },
-  { key: 'months', label: 'Months', icon: CalendarRange },
-  { key: 'data', label: 'Settings', icon: Settings },
+const TABS: Array<{ key: TabKey; label: string; icon: typeof House }> = [
+  { key: 'home', label: 'Home', icon: House },
+  { key: 'habits', label: 'Habits', icon: ListChecks },
+  { key: 'stats', label: 'Statistics', icon: ChartNoAxesColumn },
+  { key: 'profile', label: 'Profile', icon: UserRound },
 ];
 
 interface AuthUser {
@@ -70,16 +86,20 @@ export function App() {
   const [store, setStore] = useState<HabitStore>({});
   const [dayStore, setDayStore] = useState<DayStore>({});
   const [dayNotes, setDayNotes] = useState<DayNotesStore>({});
-  const [selectedDateKey, setSelectedDateKey] = useState<string>(() => toDateKey(getTodayDate()));
+  const [todayKey, setTodayKey] = useState<string>(() => toDateKey(getTodayDate()));
+  const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
   const [theme, setTheme] = useState<ThemePreference>(() => loadThemePreference());
-  const [tab, setTab] = useState<TabKey>('day');
+  const [tab, setTab] = useState<TabKey>('home');
+  const [habitsMode, setHabitsMode] = useState<HabitsMode>('list');
+  const [statsMode, setStatsMode] = useState<StatsMode>('week');
   const [addHabitOpen, setAddHabitOpen] = useState(false);
   const [selectedHabitId, setSelectedHabitId] = useState<string | null>(null);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [syncStatus, setSyncStatus] = useState<string>('Connected');
 
-  const cloudReadyRef = useRef(false);
-  const historyPushedRef = useRef(false);
+  const pendingRef = useRef<PendingChanges>(loadPending(''));
+  const syncRef = useRef<(pull: boolean) => void>(() => {});
+  const listScrollRef = useRef(0);
   const habitsRef = useRef(habits);
   const storeRef = useRef(store);
   const dayStoreRef = useRef(dayStore);
@@ -89,37 +109,41 @@ export function App() {
   dayStoreRef.current = dayStore;
   dayNotesRef.current = dayNotes;
 
-  // Handle Android / browser Back button for Detail view and modals
-  useEffect(() => {
-    const hasOverlay = Boolean(selectedHabitId || addHabitOpen || editingHabit);
-    if (hasOverlay && !historyPushedRef.current) {
-      window.history.pushState({ habitLoopOverlay: true }, '');
-      historyPushedRef.current = true;
-    } else if (!hasOverlay && historyPushedRef.current) {
-      historyPushedRef.current = false;
-      if (window.history.state?.habitLoopOverlay) {
-        window.history.back();
-      }
-    }
-  }, [selectedHabitId, addHabitOpen, editingHabit]);
+  const metrics = useMemo(
+    () => buildMetrics(habits, dayStore, todayKey),
+    [habits, dayStore, todayKey]
+  );
 
+  // Back button: detail page first, then back to Home. Sheets register themselves on top.
+  useBackClose(Boolean(currentUser) && tab !== 'home', () => setTab('home'));
+  useBackClose(selectedHabitId !== null, () => setSelectedHabitId(null));
+
+  // Open details at the top, and return to where the list was.
+  useLayoutEffect(() => {
+    window.scrollTo(0, selectedHabitId ? 0 : listScrollRef.current);
+  }, [selectedHabitId]);
+
+  // The app can stay open past midnight, so move on to the new day.
   useEffect(() => {
-    const onPopState = () => {
-      historyPushedRef.current = false;
-      if (editingHabit) {
-        setEditingHabit(null);
-      } else if (addHabitOpen) {
-        setAddHabitOpen(false);
-      } else if (selectedHabitId) {
-        setSelectedHabitId(null);
-      }
+    const checkDay = () => {
+      const key = toDateKey(getTodayDate());
+      if (key === todayKey) return;
+      setTodayKey(key);
+      setSelectedDateKey((prev) => (prev === todayKey ? key : prev));
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [editingHabit, addHabitOpen, selectedHabitId]);
+    const timer = window.setInterval(checkDay, 60000);
+    document.addEventListener('visibilitychange', checkDay);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkDay);
+    };
+  }, [todayKey]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'dark' ? '#000000' : '#f4f6f6');
     saveThemePreference(theme);
   }, [theme]);
 
@@ -159,101 +183,139 @@ export function App() {
 
   // Load local cache + sync from Supabase when user signs in
   useEffect(() => {
-    if (!currentUser) {
-      cloudReadyRef.current = false;
-      return;
-    }
+    if (!currentUser) return;
 
-    const prefix = `sb_${currentUser.userId}_`;
-    const localHabits = loadHabits(prefix);
-    const localStore = loadHabitStore(prefix);
-    const localDays = loadDayStore(prefix);
-    const localNotes = loadDayNotes(prefix);
+    const { userId, username } = currentUser;
+    const prefix = `sb_${userId}_`;
 
-    setHabits(localHabits);
-    setStore(localStore);
-    setDayStore(localDays);
-    setDayNotes(localNotes);
+    const adopt = (next: CloudHabitData) => {
+      habitsRef.current = next.habits;
+      storeRef.current = next.week_store;
+      dayStoreRef.current = next.day_store;
+      dayNotesRef.current = next.day_notes;
+      setHabits(next.habits);
+      setStore(next.week_store);
+      setDayStore(next.day_store);
+      setDayNotes(next.day_notes);
+    };
+    const current = (): CloudHabitData => ({
+      habits: habitsRef.current,
+      week_store: storeRef.current,
+      day_store: dayStoreRef.current,
+      day_notes: dayNotesRef.current,
+    });
+
+    adopt({
+      habits: loadHabits(prefix),
+      week_store: loadHabitStore(prefix),
+      day_store: loadDayStore(prefix),
+      day_notes: loadDayNotes(prefix),
+    });
+    pendingRef.current = loadPending(prefix);
     setSelectedHabitId(null);
-    setTab('day');
+    setTab('home');
 
     let active = true;
-    const pullFromCloud = () => {
-      fetchCloudHabits(currentUser.userId).then(({ data: cloud, error }) => {
-        if (!active) return;
-        if (error) {
-          setSyncStatus(`Sync error: ${error}`);
-          return;
-        }
-        if (cloud) {
-          const nextHabits = Array.isArray(cloud.habits) ? cloud.habits : DEFAULT_HABITS;
-          setHabits(nextHabits);
-          setStore(cloud.week_store);
-          setDayStore(cloud.day_store);
-          setDayNotes(cloud.day_notes);
-          saveHabits(nextHabits, prefix);
-          saveHabitStore(cloud.week_store, prefix);
-          saveDayStore(cloud.day_store, prefix);
-          saveDayNotes(cloud.day_notes, prefix);
-          setSyncStatus(`Synced at ${new Date().toLocaleTimeString()}`);
-        } else if (!cloudReadyRef.current) {
-          setHabits(localHabits);
-          setStore(localStore);
-          setDayStore(localDays);
-          setDayNotes(localNotes);
-          upsertCloudHabits(currentUser.userId, currentUser.username, {
-            habits: localHabits,
-            week_store: localStore,
-            day_store: localDays,
-            day_notes: localNotes,
-          }).then((err) => {
-            if (err) setSyncStatus(`Sync error: ${err}`);
-            else setSyncStatus(`Synced at ${new Date().toLocaleTimeString()}`);
-          });
-        }
-        cloudReadyRef.current = true;
-      });
-    };
+    let busy = false;
+    let again = false;
+    let pullAgain = false;
+    // False until we have seen the cloud copy, and after any failure: another device may
+    // have changed it meanwhile, so the next upload has to merge first.
+    let upToDate = false;
 
-    pullFromCloud();
+    // One request at a time, so uploads cannot overtake each other and a slow download
+    // cannot undo a newer edit.
+    const sync = async (pull: boolean): Promise<void> => {
+      again = true;
+      pullAgain = pullAgain || pull;
+      if (busy) return;
+      busy = true;
+      try {
+        while (again) {
+          const needPull = pullAgain || !upToDate;
+          again = false;
+          pullAgain = false;
+          let isNewAccount = false;
+
+          if (needPull) {
+            const { data: cloud, error } = await fetchCloudHabits(userId);
+            if (!active) return;
+            if (error) throw new Error(error);
+            if (cloud) {
+              const merged = mergePending(cloud, current(), pendingRef.current);
+              adopt(merged);
+              saveHabits(merged.habits, prefix);
+              saveHabitStore(merged.week_store, prefix);
+              saveDayStore(merged.day_store, prefix);
+              saveDayNotes(merged.day_notes, prefix);
+            }
+            isNewAccount = !cloud;
+          }
+
+          if (isNewAccount || hasPending(pendingRef.current)) {
+            const uploadedRev = pendingRef.current.rev;
+            const error = await upsertCloudHabits(userId, username, current());
+            if (!active) return;
+            if (error) throw new Error(error);
+            pendingRef.current = confirmPending(pendingRef.current, uploadedRev);
+            savePending(pendingRef.current, prefix);
+          }
+          upToDate = true;
+        }
+        setSyncStatus(`Synced at ${new Date().toLocaleTimeString()}`);
+      } catch (err) {
+        if (!active) return;
+        upToDate = false;
+        const message = err instanceof Error ? err.message : String(err);
+        setSyncStatus(
+          !navigator.onLine || /fetch|network/i.test(message)
+            ? 'Offline (saved locally)'
+            : `Sync error: ${message}`
+        );
+      } finally {
+        busy = false;
+      }
+      // The connection came back, or the app was reopened, while that attempt was failing.
+      if (pullAgain) void sync(true);
+    };
+    syncRef.current = (pull) => void sync(pull);
+
+    void sync(true);
 
     const onFocusOrVisible = () => {
-      if (document.visibilityState === 'visible') {
-        pullFromCloud();
-      }
+      if (document.visibilityState === 'visible') void sync(true);
     };
+    const onOnline = () => void sync(true);
     window.addEventListener('focus', onFocusOrVisible);
+    window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onFocusOrVisible);
 
     return () => {
       active = false;
+      syncRef.current = () => {};
       window.removeEventListener('focus', onFocusOrVisible);
+      window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
   }, [currentUser]);
 
-  const syncToCloud = (
-    nextHabits: Habit[],
-    nextStore: HabitStore,
-    nextDays: DayStore,
-    nextNotes: DayNotesStore
-  ) => {
-    if (!currentUser || !cloudReadyRef.current) return;
-    upsertCloudHabits(currentUser.userId, currentUser.username, {
-      habits: nextHabits,
-      week_store: nextStore,
-      day_store: nextDays,
-      day_notes: nextNotes,
-    })
-      .then((err) => {
-        if (err) setSyncStatus(`Sync error: ${err}`);
-        else setSyncStatus(`Synced at ${new Date().toLocaleTimeString()}`);
-      })
-      .catch(() => setSyncStatus('Offline (saved locally)'));
+  /** Call after an edit is saved locally: remembers it until the cloud confirms it. */
+  const queueSync = (edit: PendingEdit) => {
+    pendingRef.current = addPending(pendingRef.current, edit);
+    savePending(pendingRef.current, userPrefix);
+    syncRef.current(false);
   };
 
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  const openHabit = (id: string) => {
+    listScrollRef.current = window.scrollY;
+    setSelectedHabitId(id);
+  };
+
+  const goToTab = (key: TabKey) => {
+    listScrollRef.current = 0;
+    setSelectedHabitId(null);
+    setTab(key);
+    window.scrollTo(0, 0);
   };
 
   const handleSetDayValue = (dateKey: string, habitId: string, value: number | undefined) => {
@@ -275,7 +337,7 @@ export function App() {
     storeRef.current = rolled;
     setStore(rolled);
     saveHabitStore(rolled, userPrefix);
-    syncToCloud(habitsRef.current, rolled, nextDays, dayNotesRef.current);
+    queueSync({ kind: 'days', dateKey, habitId });
   };
 
   const handleSetDayNote = (dateKey: string, habitId: string, note: string) => {
@@ -290,7 +352,7 @@ export function App() {
     dayNotesRef.current = next;
     setDayNotes(next);
     saveDayNotes(next, userPrefix);
-    syncToCloud(habitsRef.current, storeRef.current, dayStoreRef.current, next);
+    queueSync({ kind: 'notes', dateKey, habitId });
   };
 
   const handleAddHabit = (newHabit: Habit) => {
@@ -298,7 +360,7 @@ export function App() {
     habitsRef.current = next;
     setHabits(next);
     saveHabits(next, userPrefix);
-    syncToCloud(next, storeRef.current, dayStoreRef.current, dayNotesRef.current);
+    queueSync({ kind: 'habits', habitId: newHabit.id });
   };
 
   const handleUpdateHabit = (updated: Habit) => {
@@ -306,7 +368,7 @@ export function App() {
     habitsRef.current = next;
     setHabits(next);
     saveHabits(next, userPrefix);
-    syncToCloud(next, storeRef.current, dayStoreRef.current, dayNotesRef.current);
+    queueSync({ kind: 'habits', habitId: updated.id });
   };
 
   const handleDeleteHabit = (habitId: string) => {
@@ -315,14 +377,14 @@ export function App() {
     setHabits(next);
     saveHabits(next, userPrefix);
     if (selectedHabitId === habitId) setSelectedHabitId(null);
-    syncToCloud(next, storeRef.current, dayStoreRef.current, dayNotesRef.current);
+    queueSync({ kind: 'habits', habitId });
   };
 
   const handleReorderHabits = (next: Habit[]) => {
     habitsRef.current = next;
     setHabits(next);
     saveHabits(next, userPrefix);
-    syncToCloud(next, storeRef.current, dayStoreRef.current, dayNotesRef.current);
+    queueSync({ kind: 'order' });
   };
 
   const selectedHabit = selectedHabitId ? habits.find((h) => h.id === selectedHabitId) : undefined;
@@ -339,29 +401,19 @@ export function App() {
     return <AuthScreen onAuth={(user) => setCurrentUser(user)} />;
   }
 
+  const openAddHabit = () => setAddHabitOpen(true);
+  const openDailyLog = () => {
+    setHabitsMode('grid');
+    goToTab('habits');
+  };
+
   return (
     <div className="app-shell">
-      <nav className="desktop-tabs" aria-label="Main navigation">
-        {TABS.map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            type="button"
-            className={tab === key ? 'active' : ''}
-            onClick={() => {
-              setSelectedHabitId(null);
-              setTab(key);
-            }}
-          >
-            <Icon size={16} />
-            {label}
-          </button>
-        ))}
-      </nav>
-
-      <main>
+      <main key={selectedHabit ? selectedHabit.id : tab} className="page">
         {selectedHabit ? (
           <HabitDetailView
             habit={selectedHabit}
+            metrics={metrics}
             habitStore={store}
             dayStore={dayStore}
             dayNotes={dayNotes}
@@ -373,47 +425,86 @@ export function App() {
           />
         ) : (
           <>
-            {tab === 'day' && (
-              <DayView
+            {tab === 'home' && (
+              <HomeView
+                username={currentUser.username}
                 habits={habits}
-                selectedDateKey={selectedDateKey}
-                onSelectDateKey={setSelectedDateKey}
+                metrics={metrics}
                 dayStore={dayStore}
                 dayNotes={dayNotes}
-                habitStore={store}
+                selectedDateKey={selectedDateKey}
+                onSelectDateKey={setSelectedDateKey}
                 onSetDayValue={handleSetDayValue}
                 onSetDayNote={handleSetDayNote}
-                onSelectHabit={(id) => setSelectedHabitId(id)}
+                onSelectHabit={openHabit}
+                onOpenAddHabit={openAddHabit}
+              />
+            )}
+            {tab === 'habits' && (
+              <HabitsView
+                habits={habits}
+                metrics={metrics}
+                mode={habitsMode}
+                onModeChange={setHabitsMode}
+                grid={
+                  <DayView
+                    habits={habits}
+                    dayStore={dayStore}
+                    dayNotes={dayNotes}
+                    onSetDayValue={handleSetDayValue}
+                    onSetDayNote={handleSetDayNote}
+                    onSelectHabit={openHabit}
+                    onReorderHabits={handleReorderHabits}
+                  />
+                }
+                onSelectHabit={openHabit}
+                onEditHabit={setEditingHabit}
+                onDeleteHabit={handleDeleteHabit}
                 onReorderHabits={handleReorderHabits}
-                onOpenAddHabit={() => setAddHabitOpen(true)}
+                onOpenAddHabit={openAddHabit}
               />
             )}
-            {tab === 'grid' && (
-              <WeeksGrid
+            {tab === 'stats' && (
+              <StatsView
                 habits={habits}
-                store={store}
-                dayStore={dayStore}
-                onGoToDay={() => setTab('day')}
-                onSelectHabit={(id) => setSelectedHabitId(id)}
-                onOpenAddHabit={() => setAddHabitOpen(true)}
+                metrics={metrics}
+                mode={statsMode}
+                onModeChange={setStatsMode}
+                weeksTable={
+                  <WeeksGrid
+                    habits={habits}
+                    store={store}
+                    dayStore={dayStore}
+                    onGoToDay={openDailyLog}
+                    onSelectHabit={openHabit}
+                  />
+                }
+                monthsTable={
+                  <MonthsTable
+                    habits={habits}
+                    store={store}
+                    dayStore={dayStore}
+                    onSelectHabit={openHabit}
+                  />
+                }
+                onSelectHabit={openHabit}
+                onOpenDay={(key) => {
+                  setSelectedDateKey(key);
+                  goToTab('home');
+                }}
+                onOpenAddHabit={openAddHabit}
               />
             )}
-            {tab === 'months' && (
-              <MonthsTable
-                habits={habits}
-                store={store}
-                dayStore={dayStore}
-                onSelectHabit={(id) => setSelectedHabitId(id)}
-                onOpenAddHabit={() => setAddHabitOpen(true)}
-              />
-            )}
-            {tab === 'data' && (
+            {tab === 'profile' && (
               <DataView
                 username={currentUser.username}
                 syncStatus={syncStatus}
                 theme={theme}
-                onToggleTheme={toggleTheme}
-                onOpenAddHabit={() => setAddHabitOpen(true)}
+                habitCount={habits.length}
+                bestStreak={metrics.bestStreak}
+                totalDone={metrics.totalDone}
+                onSetTheme={setTheme}
+                onOpenAddHabit={openAddHabit}
                 onLogout={() => {
                   supabaseLogout().catch(() => {});
                   setCurrentUser(null);
@@ -424,19 +515,18 @@ export function App() {
         )}
       </main>
 
-      <nav className="mobile-nav" aria-label="Mobile navigation">
+      <nav className="app-nav" aria-label="Main navigation">
         {TABS.map(({ key, label, icon: Icon }) => (
           <button
             key={key}
             type="button"
             className={tab === key ? 'active' : ''}
-            onClick={() => {
-              setSelectedHabitId(null);
-              setTab(key);
-              window.scrollTo(0, 0);
-            }}
+            aria-current={tab === key ? 'page' : undefined}
+            onClick={() => goToTab(key)}
           >
-            <Icon size={18} />
+            <span className="nav-icon">
+              <Icon size={22} />
+            </span>
             <span>{label}</span>
           </button>
         ))}

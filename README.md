@@ -63,7 +63,10 @@ https://habit-tracker-bl2kfjkni-kavi-6366.vercel.app/
 
 The application includes dedicated screens for managing habits and monitoring daily progress.
 
-_Add your actual application screenshots here._
+<img width="207" height="370" alt="image" src="https://github.com/user-attachments/assets/e593f3d5-af12-4c2f-bb21-13b893f612c7" />
+<img width="210" height="370" alt="image" src="https://github.com/user-attachments/assets/96ad450e-6211-4850-b2d7-88270c48861c" />
+
+
 
 ## 💻 Getting Started
 

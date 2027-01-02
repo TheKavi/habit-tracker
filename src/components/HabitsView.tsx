@@ -8,6 +8,7 @@ import {
   getFrequencyLabel,
   getMonday,
 } from '../utils/metrics';
+import { moveItem, useRowReorder } from '../utils/useRowReorder';
 import {
   AddButton,
   BottomSheet,
@@ -56,50 +57,16 @@ export function HabitsView({
 }: HabitsViewProps) {
   const [menuHabit, setMenuHabit] = useState<Habit | null>(null);
   const [deleteHabit, setDeleteHabit] = useState<Habit | null>(null);
-  // While dragging, order lives here; it is saved once, on drop.
-  const [dragOrder, setDragOrder] = useState<Habit[] | null>(null);
-  const drag = useRef({ id: '', startY: 0, order: habits });
+  const listRef = useRef<HTMLUListElement>(null);
+  const reorder = useRowReorder(listRef, (id, to) => onReorderHabits(moveItem(habits, id, to)));
 
-  const shown = dragOrder ?? habits;
   const monday = getMonday(metrics.today);
   const weekDates = WEEKDAYS.map((_, i) => addDays(monday, i));
 
   const moveBy = (id: string, delta: number) => {
-    const from = habits.findIndex((h) => h.id === id);
-    const to = from + delta;
+    const to = habits.findIndex((h) => h.id === id) + delta;
     if (to < 0 || to >= habits.length) return;
-    const next = [...habits];
-    next.splice(to, 0, ...next.splice(from, 1));
-    onReorderHabits(next);
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>, habit: Habit) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { id: habit.id, startY: e.clientY, order: habits };
-    setDragOrder(habits);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (!dragOrder) return;
-    const row = e.currentTarget.closest('li');
-    const step = (row?.getBoundingClientRect().height || 76) + 10;
-    const delta = Math.round((e.clientY - drag.current.startY) / step);
-    if (delta === 0) return;
-    const order = drag.current.order;
-    const from = order.findIndex((h) => h.id === drag.current.id);
-    const to = Math.max(0, Math.min(order.length - 1, from + delta));
-    if (to === from) return;
-    const next = [...order];
-    next.splice(to, 0, ...next.splice(from, 1));
-    drag.current.order = next;
-    drag.current.startY += (to - from) * step;
-    setDragOrder(next);
-  };
-
-  const handlePointerEnd = () => {
-    if (!dragOrder) return;
-    if (dragOrder.some((h, i) => h.id !== habits[i]?.id)) onReorderHabits(dragOrder);
-    setDragOrder(null);
+    onReorderHabits(moveItem(habits, id, to));
   };
 
   return (
@@ -123,25 +90,26 @@ export function HabitsView({
               {grid}
             </>
           ) : (
-            <ul className="habit-list">
-              {shown.map((habit) => {
+            <ul className="habit-list" ref={listRef}>
+              {habits.map((habit, index) => {
                 const streak = metrics.habitStreak(habit);
                 return (
                   <li
                     key={habit.id}
+                    data-reorder-id={habit.id}
                     className={`habit-row manage ${
-                      dragOrder && drag.current.id === habit.id ? 'dragging' : ''
+                      reorder.draggingId === habit.id ? 'dragging' : ''
                     }`}
-                    style={habitColor(habit.color)}
+                    style={{ ...habitColor(habit.color), ...reorder.rowStyle(habit.id, index) }}
                   >
                     <button
                       type="button"
                       className="drag-handle"
                       aria-label={`Reorder ${habit.name}. Use arrow keys to move.`}
-                      onPointerDown={(e) => handlePointerDown(e, habit)}
-                      onPointerMove={handlePointerMove}
-                      onPointerUp={handlePointerEnd}
-                      onPointerCancel={handlePointerEnd}
+                      onPointerDown={(e) => {
+                        if (e.button === 0) reorder.begin(habit.id, e.pointerId, e.clientY);
+                      }}
+                      onContextMenu={(e) => e.preventDefault()}
                       onKeyDown={(e) => {
                         if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
                         e.preventDefault();

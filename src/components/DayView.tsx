@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import {
   Habit,
@@ -11,6 +11,7 @@ import {
 import { DAY_NAMES, getTodayDate } from '../utils/dates';
 import { DAY_SKIP, DayNotesStore, DayStore, toDateKey } from '../utils/dayStorage';
 import { isDayDone } from '../utils/metrics';
+import { moveItem, useRowReorder } from '../utils/useRowReorder';
 import { EntrySheet } from './EntrySheet';
 import { habitColor } from './ui';
 
@@ -35,7 +36,6 @@ export function DayView({
 }: DayViewProps) {
   const [dayCount, setDayCount] = useState(60);
   const [popup, setPopup] = useState<{ habitId: string; dateKey: string } | null>(null);
-  const [draggingId, setDraggingId] = useState<string | null>(null);
 
   const pressTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
@@ -43,7 +43,20 @@ export function DayView({
   const dragTimerRef = useRef<number | null>(null);
   const dragActiveRef = useRef(false);
   const dragStartYRef = useRef(0);
-  const dragIndexRef = useRef(-1);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const reorder = useRowReorder(tableRef, (id, to) =>
+    onReorderHabits(moveItem(habitsRef.current, id, to))
+  );
+
+  // Once a row is picked up, moving the finger must drag it instead of scrolling the page.
+  useEffect(() => {
+    const el = tableRef.current;
+    const onTouchMove = (e: TouchEvent) => {
+      if (dragActiveRef.current && e.cancelable) e.preventDefault();
+    };
+    el?.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => el?.removeEventListener('touchmove', onTouchMove);
+  }, []);
   const habitsRef = useRef(habits);
   habitsRef.current = habits;
 
@@ -84,61 +97,42 @@ export function DayView({
 
   const handleHabitPointerDown = (
     e: React.PointerEvent<HTMLTableCellElement>,
-    habit: Habit,
-    idx: number
+    habit: Habit
   ) => {
     clearDrag();
     dragActiveRef.current = false;
     dragStartYRef.current = e.clientY;
-    dragIndexRef.current = idx;
-    const target = e.currentTarget;
-    const pointerId = e.pointerId;
+    const { pointerId, clientY } = e;
 
     dragTimerRef.current = window.setTimeout(() => {
       dragActiveRef.current = true;
-      setDraggingId(habit.id);
-      try {
-        target.setPointerCapture(pointerId);
-      } catch {
-        // Ignore if pointer capture is unavailable
-      }
+      reorder.begin(habit.id, pointerId, clientY);
     }, 240);
   };
 
   const handleHabitPointerMove = (e: React.PointerEvent<HTMLTableCellElement>) => {
-    if (!dragActiveRef.current) {
-      if (Math.abs(e.clientY - dragStartYRef.current) > 8) {
-        clearDrag();
-      }
-      return;
-    }
-
-    const rowHeight = e.currentTarget.getBoundingClientRect().height || 41;
-    const deltaRows = Math.round((e.clientY - dragStartYRef.current) / rowHeight);
-    if (deltaRows === 0) return;
-
-    const currentList = habitsRef.current;
-    const fromIdx = dragIndexRef.current;
-    const toIdx = Math.max(0, Math.min(currentList.length - 1, fromIdx + deltaRows));
-    if (toIdx === fromIdx) return;
-
-    const next = [...currentList];
-    const [moved] = next.splice(fromIdx, 1);
-    next.splice(toIdx, 0, moved);
-    dragIndexRef.current = toIdx;
-    dragStartYRef.current += (toIdx - fromIdx) * rowHeight;
-    onReorderHabits(next);
+    if (!dragActiveRef.current && Math.abs(e.clientY - dragStartYRef.current) > 8) clearDrag();
   };
 
   const handleHabitPointerUp = () => {
     clearDrag();
-    if (dragActiveRef.current) {
-      setDraggingId(null);
+  };
+
+  // Let go anywhere: keep the flag a moment longer so the click that follows is ignored.
+  useEffect(() => {
+    const onEnd = () => {
       window.setTimeout(() => {
         dragActiveRef.current = false;
       }, 50);
-    }
-  };
+    };
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+    return () => {
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+      clearDrag();
+    };
+  }, []);
 
   const handleCellPointerDown = (habit: Habit, dateKey: string) => {
     longPressedRef.current = false;
@@ -196,7 +190,7 @@ export function DayView({
   const popupHabit = popup ? habits.find((h) => h.id === popup.habitId) : undefined;
   return (
     <section aria-label="Loop-style Daily Grid">
-        <div className="table-scroll loop-grid" onScroll={handleScroll}>
+        <div className="table-scroll loop-grid" ref={tableRef} onScroll={handleScroll}>
         <table>
           <thead>
             <tr>
@@ -217,17 +211,19 @@ export function DayView({
             {habits.map((habit, idx) => (
               <tr
                 key={habit.id}
-                className={draggingId === habit.id ? 'dragging-row' : ''}
-                style={habitColor(habit.color)}
+                data-reorder-id={habit.id}
+                className={reorder.draggingId === habit.id ? 'dragging-row' : ''}
+                style={{ ...habitColor(habit.color), ...reorder.rowStyle(habit.id, idx) }}
               >
                 <td
                   title={`Tap for ${habit.name} details · Hold & drag to reorder`}
                   className="clickable-habit"
-                  style={{ touchAction: draggingId === habit.id ? 'none' : 'pan-y' }}
-                  onPointerDown={(e) => handleHabitPointerDown(e, habit, idx)}
+                  style={{ touchAction: 'pan-y' }}
+                  onPointerDown={(e) => handleHabitPointerDown(e, habit)}
                   onPointerMove={handleHabitPointerMove}
                   onPointerUp={handleHabitPointerUp}
                   onPointerCancel={handleHabitPointerUp}
+                  onContextMenu={(e) => e.preventDefault()}
                   onClick={() => {
                     if (dragActiveRef.current) return;
                     onSelectHabit(habit.id);

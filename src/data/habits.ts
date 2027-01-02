@@ -20,6 +20,7 @@ export interface Habit {
   okThreshold?: number;
   midThreshold?: number;
   showSplitBox?: boolean;
+  todoTitle?: string;
 }
 
 export const MONTHS = [

@@ -49,6 +49,16 @@ import {
   supabaseLogout,
   upsertCloudHabits,
 } from './utils/supabase';
+import {
+  MsTodoTask,
+  disconnectMsTodo,
+  fetchMsTodoTasks,
+  getValidMsToken,
+  handleMsAuthCallback,
+  isMsTaskCompletedToday,
+  loadMsToken,
+  startMsLogin,
+} from './utils/microsoftTodo';
 import { DayView } from './components/DayView';
 import { WeeksGrid } from './components/WeeksGrid';
 import { MonthsTable } from './components/MonthsTable';
@@ -96,6 +106,10 @@ export function App() {
   const [selectedHabitId, setSelectedHabitId] = useState<string | null>(null);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [syncStatus, setSyncStatus] = useState<string>('Connected');
+  const [msConnected, setMsConnected] = useState<boolean>(() => Boolean(loadMsToken()));
+  const [msAccountName, setMsAccountName] = useState<string>(() => loadMsToken()?.accountName || '');
+  const [msSyncStatus, setMsSyncStatus] = useState<string>('');
+  const [msTasks, setMsTasks] = useState<MsTodoTask[]>([]);
 
   const pendingRef = useRef<PendingChanges>(loadPending(''));
   const syncRef = useRef<(pull: boolean) => void>(() => {});
@@ -147,9 +161,22 @@ export function App() {
     saveThemePreference(theme);
   }, [theme]);
 
-  // Listen to Supabase Auth session
+  // Listen to Supabase Auth session & Microsoft OAuth callback
   useEffect(() => {
     let mounted = true;
+
+    handleMsAuthCallback().then((res) => {
+      if (!mounted) return;
+      if (res.connected) {
+        const tok = loadMsToken();
+        setMsConnected(true);
+        setMsAccountName(tok?.accountName || '');
+        setMsSyncStatus('Connected');
+        setTab('profile');
+      } else if (res.error) {
+        setMsSyncStatus(`Error: ${res.error}`);
+      }
+    });
 
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
@@ -340,6 +367,61 @@ export function App() {
     queueSync({ kind: 'days', dateKey, habitId });
   };
 
+  const syncMicrosoftTodo = async () => {
+    try {
+      const token = await getValidMsToken();
+      if (!token) return;
+      setMsSyncStatus('Syncing...');
+      const tasks = await fetchMsTodoTasks(token);
+      setMsTasks(tasks);
+
+      const curTodayKey = toDateKey(getTodayDate());
+      let syncedCount = 0;
+
+      for (const habit of habitsRef.current) {
+        const link = habit.todoTitle?.trim().toLowerCase();
+        if (!link) continue;
+        const matched = tasks.find((t) => {
+          const tLower = t.title.trim().toLowerCase();
+          return (
+            (tLower === link || tLower.includes(link) || link.includes(tLower)) &&
+            isMsTaskCompletedToday(t, curTodayKey)
+          );
+        });
+        if (matched && dayStoreRef.current[curTodayKey]?.[habit.id] === undefined) {
+          handleSetDayValue(curTodayKey, habit.id, 1);
+          syncedCount++;
+        }
+      }
+
+      setMsSyncStatus(
+        syncedCount > 0
+          ? `Synced ${syncedCount} habit${syncedCount > 1 ? 's' : ''} from To Do`
+          : `Synced (${tasks.length} tasks)`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Sync failed';
+      setMsSyncStatus(`Error: ${msg}`);
+    }
+  };
+
+  useEffect(() => {
+    if (!currentUser || !msConnected) return;
+    syncMicrosoftTodo();
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        syncMicrosoftTodo();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser, msConnected]);
+
   const handleSetDayNote = (dateKey: string, habitId: string, note: string) => {
     const next: DayNotesStore = { ...dayNotesRef.current };
     const rec = { ...(next[dateKey] || {}) };
@@ -500,9 +582,37 @@ export function App() {
                 username={currentUser.username}
                 syncStatus={syncStatus}
                 theme={theme}
+                habits={habits}
                 habitCount={habits.length}
                 bestStreak={metrics.bestStreak}
                 totalDone={metrics.totalDone}
+                msConnected={msConnected}
+                msAccountName={msAccountName}
+                msSyncStatus={msSyncStatus}
+                msTasks={msTasks}
+                onConnectMsTodo={async (clientId) => {
+                  try {
+                    await startMsLogin(clientId);
+                  } catch (err) {
+                    setMsSyncStatus(err instanceof Error ? err.message : 'Login failed');
+                  }
+                }}
+                onSyncMsTodo={syncMicrosoftTodo}
+                onDisconnectMsTodo={() => {
+                  disconnectMsTodo();
+                  setMsConnected(false);
+                  setMsAccountName('');
+                  setMsTasks([]);
+                  setMsSyncStatus('Disconnected');
+                }}
+                onLinkHabitTodo={(habitId, todoTitle) => {
+                  const target = habitsRef.current.find((h) => h.id === habitId);
+                  if (!target) return;
+                  handleUpdateHabit({
+                    ...target,
+                    todoTitle: todoTitle.trim() || undefined,
+                  });
+                }}
                 onSetTheme={setTheme}
                 onOpenAddHabit={openAddHabit}
                 onLogout={() => {
